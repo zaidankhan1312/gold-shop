@@ -1,0 +1,52 @@
+// services/superAdminApi.js
+import api from './api';
+
+// ─── Super Admin Dashboard ──────────────────────
+export const getDashboard = () => api.get('/super-admin/dashboard');
+
+// ─── Price Management ───────────────────────────
+export const getAllPrices = () => api.get('/super-admin/all-prices');
+export const updatePriceDifference = (data) =>
+  api.put('/super-admin/price-difference', data);
+export const updateSilverPriceDifference = (data) =>
+  api.put('/super-admin/silver-price-difference', data);
+export const updateCurrency = (currency, data) =>
+  api.put(`/super-admin/currency/${currency}`, data);
+
+// ─── Admin (Shop) Management ────────────────────
+export const createAdmin = (data) =>
+  api.post('/super-admin/admins', data);
+export const getAdmins = () => api.get('/super-admin/admins');
+export const getAdminById = (id) =>
+  api.get(`/super-admin/admins/${id}`);
+export const updateAdmin = (id, data) =>
+  api.put(`/super-admin/admins/${id}`, data);
+export const deleteAdmin = (id) =>
+  api.delete(`/super-admin/admins/${id}`);
+export const toggleAdminStatus = (id) =>
+  api.patch(`/super-admin/admins/${id}/toggle-status`);
+
+// ─── Analytics ───────────────────────────────────
+export const getAnalytics = () => api.get('/super-admin/analytics');
+
+// ─── Orders & Customers ──────────────────────────
+export const getOrders = (params) =>
+  api.get('/super-admin/orders', { params });
+export const getCustomers = (params) =>
+  api.get('/super-admin/customers', { params });
+
+// ─── Media (Pictures) ────────────────────────────
+export const uploadPicture = (formData) =>
+  api.post('/super-admin/pictures', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+export const getPictures = () => api.get('/super-admin/pictures');
+export const deletePicture = (id) =>
+  api.delete(`/super-admin/pictures/${id}`);
+
+// ─── Notifications ───────────────────────────────
+export const getNotifications = () => api.get('/super-admin/notifications');
+export const markNotificationRead = (id) =>
+  api.put(`/super-admin/notifications/${id}/read`);
+export const markAllNotificationsRead = () =>
+  api.put('/super-admin/notifications/read-all');

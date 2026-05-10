@@ -1,41 +1,69 @@
+// ============================================================
+// routes/superAdminRoutes.js
+// ============================================================
 import express from 'express';
 import { protect, superAdminOnly } from '../middleware/auth.js';
+import { upload } from '../middleware/upload.js';
+import { uploadLimiter } from '../middleware/rateLimit.js';
+import { validateCreateAdmin, validatePriceDifference } from '../middleware/validate.js';
 import {
+  getDashboard,
+  updatePriceDifference,
+  updateSilverPriceDifference,
+  getAllPrices,
+  updateCurrency,
   createAdmin,
   getAllAdmins,
   getAdminById,
   updateAdmin,
   deleteAdmin,
-  getMarketPrice,
-  updateMarketPrice,
+  toggleAdminStatus,
   getAnalytics,
-  getAllPrices, updateGoldPrice, updateSilverPrice, updateCurrency
+  getAllOrders,
+  getAllCustomers,
+  uploadPicture,
+  getPictures,
+  deletePicture,
+  getNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
 } from '../controllers/superAdminController.js';
 
 const router = express.Router();
+router.use(protect, superAdminOnly);
 
-// All routes require authentication and super admin role
-router.use(protect);
-router.use(superAdminOnly);
+// Dashboard
+router.get('/dashboard', getDashboard);
 
-// Admin management routes
-router.post('/admins', createAdmin);
+// Price management
+router.get('/all-prices', getAllPrices);
+router.put('/price-difference', updatePriceDifference);
+router.put('/silver-price-difference', updateSilverPriceDifference);
+router.put('/currency/:currency', updateCurrency);
+
+// Admin (shop) management
+router.post('/admins', validateCreateAdmin, createAdmin);
 router.get('/admins', getAllAdmins);
 router.get('/admins/:id', getAdminById);
 router.put('/admins/:id', updateAdmin);
 router.delete('/admins/:id', deleteAdmin);
+router.patch('/admins/:id/toggle-status', toggleAdminStatus);
 
-// Market price routes (LIVE from APIs)
-router.get('/market-price', getMarketPrice);
-router.put('/market-price', updateMarketPrice);
-
-// Analytics route
+// System analytics
 router.get('/analytics', getAnalytics);
 
-// Add these routes:
-router.get('/all-prices', getAllPrices);
-router.put('/gold-price', updateGoldPrice);
-router.put('/silver-price', updateSilverPrice);
-router.put('/currency/:currency', updateCurrency);
+// All orders & customers (system-wide view)
+router.get('/orders', getAllOrders);
+router.get('/customers', getAllCustomers);
+
+// Media
+router.post('/pictures', uploadLimiter, upload.single('image'), uploadPicture);
+router.get('/pictures', getPictures);
+router.delete('/pictures/:id', deletePicture);
+
+// Notifications
+router.get('/notifications', getNotifications);
+router.put('/notifications/:id/read', markNotificationRead);
+router.put('/notifications/read-all', markAllNotificationsRead);
 
 export default router;

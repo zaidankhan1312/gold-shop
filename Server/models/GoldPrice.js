@@ -1,3 +1,4 @@
+// models/GoldPrice.js
 import mongoose from 'mongoose';
 
 const goldPriceSchema = new mongoose.Schema({

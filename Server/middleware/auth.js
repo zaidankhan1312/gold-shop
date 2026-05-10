@@ -1,3 +1,6 @@
+// ============================================================
+// middleware/auth.js
+// ============================================================
 import jwt from 'jsonwebtoken';
 import SuperAdmin from '../models/SuperAdmin.js';
 import Admin from '../models/Admin.js';
@@ -5,13 +8,11 @@ import Customer from '../models/Customer.js';
 
 export const protect = async (req, res, next) => {
   let token;
-
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+  if (req.headers.authorization?.startsWith('Bearer')) {
     try {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      
-      // Find user in appropriate collection based on role
+
       let user;
       if (decoded.role === 'super_admin') {
         user = await SuperAdmin.findById(decoded.id).select('-password');
@@ -20,48 +21,46 @@ export const protect = async (req, res, next) => {
       } else if (decoded.role === 'customer') {
         user = await Customer.findById(decoded.id).select('-password');
       }
-      
-      if (!user) {
-        return res.status(401).json({ message: 'Not authorized, user not found' });
+
+      if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
+      if (user.isActive === false && decoded.role !== 'customer') {
+        return res.status(401).json({ message: 'Account is deactivated. Contact super admin.' });
       }
-      
-      req.user = {
-        id: user._id,
-        role: decoded.role,
-        ...user._doc
-      };
+
+      req.user = { id: user._id, role: decoded.role, ...user.toObject() };
       next();
     } catch (error) {
-      console.error(error);
-      res.status(401).json({ message: 'Not authorized, token failed' });
+      return res.status(401).json({ message: 'Not authorized, token failed' });
     }
-  }
-
-  if (!token) {
-    res.status(401).json({ message: 'Not authorized, no token' });
+  } else {
+    return res.status(401).json({ message: 'Not authorized, no token' });
   }
 };
 
 export const superAdminOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'super_admin') {
-    next();
-  } else {
-    res.status(403).json({ message: 'Access denied. Super admin only.' });
-  }
+  if (req.user?.role === 'super_admin') return next();
+  res.status(403).json({ message: 'Access denied. Super admin only.' });
 };
 
 export const adminOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
-    next();
-  } else {
-    res.status(403).json({ message: 'Access denied. Admin only.' });
-  }
+  if (req.user?.role === 'admin') return next();
+  res.status(403).json({ message: 'Access denied. Admin only.' });
+};
+
+export const adminOrSuperAdmin = (req, res, next) => {
+  if (req.user?.role === 'admin' || req.user?.role === 'super_admin') return next();
+  res.status(403).json({ message: 'Access denied. Admin or Super Admin only.' });
 };
 
 export const customerOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'customer') {
-    next();
-  } else {
-    res.status(403).json({ message: 'Access denied. Customer only.' });
+  if (req.user?.role === 'customer') return next();
+  res.status(403).json({ message: 'Access denied. Customer only.' });
+};
+
+export const activeCustomerOnly = (req, res, next) => {
+  if (req.user?.role !== 'customer') return res.status(403).json({ message: 'Access denied.' });
+  if (!req.user.isActive || req.user.status !== 'approved') {
+    return res.status(403).json({ message: 'Your account is pending approval. Please wait for admin approval.' });
   }
+  next();
 };

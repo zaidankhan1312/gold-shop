@@ -1,43 +1,40 @@
+// ============================================================
+// routes/customerRoutes.js
+// ============================================================
 import express from 'express';
-import { protect } from '../middleware/auth.js';
+import { protect, activeCustomerOnly } from '../middleware/auth.js';
+import { authLimiter } from '../middleware/rateLimit.js';
+import { validateRegister, validateOrder } from '../middleware/validate.js';
 import {
   register,
-  login,
   getAllShops,
   getShopById,
   placeOrder,
   getMyOrders,
   getOrderById,
+  updateProfile,
   getNotifications,
   markNotificationRead,
-  updateProfile,
   getWhatsAppContact,
 } from '../controllers/customerController.js';
 
 const router = express.Router();
 
-// Public routes
-router.post('/register', register);
-router.post('/login', login);
+// Public
+router.post('/register', authLimiter, validateRegister, register);
 
-// Protected routes (require authentication)
+// Protected — any logged-in customer
 router.use(protect);
-
-// Customer profile
 router.put('/profile', updateProfile);
-
-// Shops
-router.get('/shops', getAllShops);
-router.get('/shops/:id', getShopById);
-router.get('/shops/:id/whatsapp', getWhatsAppContact);
-
-// Orders
-router.post('/orders', placeOrder);
+router.get('/notifications', getNotifications);
+router.put('/notifications/:id/read', markNotificationRead);
 router.get('/orders', getMyOrders);
 router.get('/orders/:id', getOrderById);
 
-// Notifications
-router.get('/notifications', getNotifications);
-router.put('/notifications/:id/read', markNotificationRead);
+// Active & approved customers only
+router.get('/shops', activeCustomerOnly, getAllShops);
+router.get('/shops/:id', activeCustomerOnly, getShopById);
+router.get('/shops/:id/whatsapp', activeCustomerOnly, getWhatsAppContact);
+router.post('/orders', activeCustomerOnly, validateOrder, placeOrder);
 
 export default router;

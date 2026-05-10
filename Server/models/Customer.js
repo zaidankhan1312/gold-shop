@@ -1,74 +1,72 @@
-import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+// ============================================================
+// models/Customer.js
+// ============================================================
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 
-const customerSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: true,
-  },
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    lowercase: true,
-  },
-  password: {
-    type: String,
-    required: true,
-  },
-  phoneNumber: {
-    type: String,
-    required: true,
-  },
-  whatsappNumber: {
-    type: String,
-    default: null,
-  },
-  address: {
-    type: String,
-    default: null,
-  },
-  city: {
-    type: String,
-    default: null,
-  },
-  isActive: {
-    type: Boolean,
-    default: false, // Needs admin approval
-  },
-  status: {
-    type: String,
-    enum: ['pending', 'approved', 'rejected'],
-    default: 'pending',
-  },
-  approvedBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Admin',
-  },
-  approvedAt: {
-    type: Date,
-  },
-  profilePicture: {
-    type: String,
-    default: null,
-  },
-}, {
-  timestamps: true,
-});
+const customerSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    email: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    password: { type: String, required: true, minlength: 8 },
+    phoneNumber: { type: String, required: true },
+    whatsappNumber: { type: String, default: null },
+    address: { type: String, default: null },
+    city: { type: String, default: null },
+    profilePicture: { type: String, default: null },
+    isActive: { type: Boolean, default: false }, // Requires admin approval
+    status: {
+      type: String,
+      enum: ["pending", "approved", "rejected"],
+      default: "pending",
+    },
+    // Which admin approved this customer
+    approvedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Admin",
+      default: null,
+    },
+    approvedAt: { type: Date, default: null },
 
-// Hash password before saving
-customerSchema.pre('save', async function(next) {
-  if (!this.isModified('password')) return next();
-  
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
+    // Trust system — admin can mark customers
+    isTrusted: { type: Boolean, default: false }, // Trusted = skip approval for future orders
+    isFlagged: { type: Boolean, default: false }, // Flagged as scam
+    flaggedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Admin",
+      default: null,
+    },
+    flagReason: { type: String, default: null },
+
+    // Relationship — which admin's shop this customer primarily deals with
+    primaryAdminId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Admin",
+      default: null,
+    },
+
+    // Stats
+    totalOrders: { type: Number, default: 0 },
+    totalSpent: { type: Number, default: 0 },
+  },
+  { timestamps: true },
+);
+
+customerSchema.pre("save", async function (next) {
+  if (!this.isModified("password")) return next();
+  this.password = await bcrypt.hash(this.password, 12);
   next();
 });
 
-// Compare password method
-customerSchema.methods.comparePassword = async function(password) {
-  return await bcrypt.compare(password, this.password);
+customerSchema.methods.comparePassword = async function (password) {
+  return bcrypt.compare(password, this.password);
 };
 
-const Customer = mongoose.model('Customer', customerSchema);
+const Customer = mongoose.model("Customer", customerSchema);
 export default Customer;

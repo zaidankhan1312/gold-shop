@@ -1,230 +1,140 @@
+// ============================================================
+// controllers/customerController.js
+// ============================================================
 import Customer from '../models/Customer.js';
 import Admin from '../models/Admin.js';
+import SuperAdmin from '../models/SuperAdmin.js';
 import Order from '../models/Order.js';
 import Notification from '../models/Notification.js';
-import Price from '../models/Price.js';
 import Currency from '../models/Currency.js';
-import { fetchAllPrices } from '../utils/goldpriceCalculator.js';
+import Picture from '../models/Picture.js';
+import {
+  fetchAllPrices,
+  applyPriceDifference,
+  convertQuantity,
+  calculateTotalPrice,
+} from '../utils/goldPriceCalculator.js';
+import { generateWhatsAppLink } from '../utils/whatsapp.js';
+import { generateReceipt } from '../utils/receiptGenerator.js';
 
-// @desc    Customer Registration
-// @route   POST /api/customer/register
-// @access  Public
+// ── REGISTRATION ──────────────────────────────────────────
 export const register = async (req, res) => {
   try {
     const { name, email, password, phoneNumber, whatsappNumber, address, city } = req.body;
 
-    // Check if customer already exists
     const existingCustomer = await Customer.findOne({ email });
-    if (existingCustomer) {
-      return res.status(400).json({ message: 'Customer already exists with this email' });
-    }
+    if (existingCustomer) return res.status(400).json({ message: 'Email already registered' });
 
-    // Create new customer
     const customer = await Customer.create({
-      name,
-      email,
-      password,
+      name, email, password,
       phoneNumber,
       whatsappNumber: whatsappNumber || phoneNumber,
       address: address || null,
       city: city || null,
-      isActive: false, // Needs admin approval
+      isActive: false,
       status: 'pending',
     });
 
-    // Notify all admins about new customer registration
+    // Notify all active admins
     const admins = await Admin.find({ isActive: true });
-    for (const admin of admins) {
-      await Notification.create({
-        userId: admin._id,
-        userModel: 'Admin',
-        title: 'New Customer Registration',
-        message: `${name} has registered and is awaiting approval.`,
-        type: 'customer_approval',
-        data: { customerId: customer._id, customerName: name },
-      });
-    }
+    const notifs = admins.map(a => ({
+      userId: a._id,
+      userModel: 'Admin',
+      title: 'New Customer Registration',
+      message: `${name} (${phoneNumber}) has registered and awaits approval.`,
+      type: 'customer_approval',
+      data: { customerId: customer._id, customerName: name, phone: phoneNumber },
+    }));
+    if (notifs.length) await Notification.insertMany(notifs);
+
+    // Notify super admins
+    const superAdmins = await SuperAdmin.find({ isActive: true });
+    const saNotifs = superAdmins.map(sa => ({
+      userId: sa._id,
+      userModel: 'SuperAdmin',
+      title: 'New Customer Registration',
+      message: `${name} registered from ${city || 'Unknown city'}.`,
+      type: 'customer_approval',
+      data: { customerId: customer._id },
+    }));
+    if (saNotifs.length) await Notification.insertMany(saNotifs);
 
     res.status(201).json({
       success: true,
       message: 'Registration successful! Please wait for admin approval.',
-      customer: {
-        id: customer._id,
-        name: customer.name,
-        email: customer.email,
-        phoneNumber: customer.phoneNumber,
-        status: customer.status,
-      },
+      customer: { id: customer._id, name: customer.name, email: customer.email, status: customer.status },
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Customer Login
-// @route   POST /api/customer/login
-// @access  Public
-export const login = async (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    const customer = await Customer.findOne({ email });
-    if (!customer) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
-    if (!customer.isActive) {
-      return res.status(401).json({ 
-        message: 'Account not approved yet. Please wait for admin approval.' 
-      });
-    }
-
-    const isPasswordMatch = await customer.comparePassword(password);
-    if (!isPasswordMatch) {
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-
-    // Generate JWT token
-    const jwt = await import('jsonwebtoken');
-    const token = jwt.default.sign(
-      { id: customer._id, role: 'customer' }, 
-      process.env.JWT_SECRET, 
-      { expiresIn: '30d' }
-    );
-
-    res.status(200).json({
-      success: true,
-      message: 'Login successful',
-      token,
-      customer: {
-        id: customer._id,
-        name: customer.name,
-        email: customer.email,
-        phoneNumber: customer.phoneNumber,
-        whatsappNumber: customer.whatsappNumber,
-        address: customer.address,
-      },
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-// @desc    Get all shops with their ADMIN-UPDATED prices (not real market prices)
-// @route   GET /api/customer/shops
-// @access  Private/Customer
+// ── GET ALL SHOPS (home page data for customers) ──────────
 export const getAllShops = async (req, res) => {
   try {
-    // Get all active admins (shops)
-    const admins = await Admin.find({ isActive: true })
-      .select('name shopName shopLogo phoneNumber address priceDifference');
+    const [admins, livePrices, currencies] = await Promise.all([
+      Admin.find({ isActive: true }).select('-password -diff_silver -currencyDiff -createdBy'),
+      fetchAllPrices(),
+      Currency.find(),
+    ]);
 
-    // Get the latest ADMIN-UPDATED prices from database
-    const latestGoldPrice = await Price.findOne({ type: 'gold' }).sort({ createdAt: -1 });
-    const latestSilverPrice = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 });
-    
-    // Get ADMIN-UPDATED currency rates
-    const currencies = await Currency.find();
     const currencyMap = {};
-    currencies.forEach(c => {
-      currencyMap[c.currency] = {
-        rate: c.adjustedRate,
-        difference: c.difference,
-      };
-    });
+    currencies.forEach(c => { currencyMap[c.currency] = c; });
 
-    // Use admin-updated prices, not live market prices
-    const baseGoldPrice = latestGoldPrice ? latestGoldPrice.adjustedPricePKR : 0;
-    const baseSilverPrice = latestSilverPrice ? latestSilverPrice.adjustedPricePKR : 0;
+    const basePKR_24k = livePrices.gold.pricePerTolaPKR;
+    const base2385 = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
 
-    // Calculate each shop's final prices (shop difference + admin-updated base price)
-    const shops = admins.map(admin => {
-      const goldFinalPrice = baseGoldPrice + (admin.priceDifference || 0);
-      const silverFinalPrice = baseSilverPrice + (admin.priceDifference || 0);
-      
-      return {
-        id: admin._id,
-        shopName: admin.shopName,
-        shopLogo: admin.shopLogo,
-        phoneNumber: admin.phoneNumber,
-        address: admin.address,
-        priceDifference: admin.priceDifference || 0,
-        prices: {
-          gold: {
-            basePrice: baseGoldPrice,
-            finalPrice: goldFinalPrice,
-            difference: admin.priceDifference || 0,
-          },
-          silver: {
-            basePrice: baseSilverPrice,
-            finalPrice: silverFinalPrice,
-            difference: admin.priceDifference || 0,
-          },
-        },
-      };
-    });
-
-    // Sort shops by gold price (cheapest first)
-    shops.sort((a, b) => a.prices.gold.finalPrice - b.prices.gold.finalPrice);
+    const shops = admins.map(a => ({
+      id: a._id,
+      shopName: a.shopName,
+      shopLogo: a.shopLogo,
+      phoneNumber: a.phoneNumber,
+      whatsappNumber: a.whatsappNumber || a.phoneNumber,
+      address: a.address,
+      city: a.city,
+      prices: {
+        gold_24k: { basePrice: basePKR_24k, finalPrice: applyPriceDifference(basePKR_24k, a.diff_24k), diff: a.diff_24k },
+        gold_2385k: { basePrice: base2385, finalPrice: applyPriceDifference(base2385, a.diff_2385k), diff: a.diff_2385k },
+      },
+      whatsappLink: generateWhatsAppLink(a.whatsappNumber || a.phoneNumber || '', `Hello, I'm interested in buying/selling gold.`),
+    }));
 
     res.status(200).json({
       success: true,
-      totalShops: shops.length,
-      adminUpdatedPrices: {
-        gold: {
-          pricePerTolaPKR: baseGoldPrice,
-          lastUpdated: latestGoldPrice?.updatedAt || null,
-        },
-        silver: {
-          pricePerTolaPKR: baseSilverPrice,
-          lastUpdated: latestSilverPrice?.updatedAt || null,
-        },
-        currencies: {
-          USD: currencyMap.USD?.rate || null,
-          SAR: currencyMap.SAR?.rate || null,
-          AED: currencyMap.AED?.rate || null,
-        },
+      marketPrices: {
+        gold_24k_per_tola_PKR: basePKR_24k,
+        gold_2385k_per_tola_PKR: base2385,
+        gold_per_oz_USD: livePrices.gold.priceUSD,
+        silver_per_tola_PKR: livePrices.silver.pricePerTolaPKR,
+        currencies: Object.fromEntries(
+          Object.entries(livePrices.currencies).map(([code, data]) => {
+            const dbC = currencyMap[code];
+            return [code, { ...data, adjustedRate: data.rate + (dbC?.difference || 0), difference: dbC?.difference || 0 }];
+          })
+        ),
+        lastUpdated: livePrices.timestamp,
       },
       shops,
+      totalShops: shops.length,
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Get single shop details with ADMIN-UPDATED prices
-// @route   GET /api/customer/shops/:id
-// @access  Private/Customer
+// ── GET SHOP BY ID ────────────────────────────────────────
 export const getShopById = async (req, res) => {
   try {
-    const admin = await Admin.findById(req.params.id)
-      .select('name shopName shopLogo phoneNumber address priceDifference');
+    const admin = await Admin.findOne({ _id: req.params.id, isActive: true }).select('-password -diff_silver -currencyDiff -createdBy');
+    if (!admin) return res.status(404).json({ message: 'Shop not found' });
 
-    if (!admin || !admin.isActive) {
-      return res.status(404).json({ message: 'Shop not found' });
-    }
+    const [livePrices, pictures] = await Promise.all([
+      fetchAllPrices(),
+      Picture.find({ uploadedBy: admin._id, uploaderModel: 'Admin', showOnHomePage: true, isActive: true }).sort({ createdAt: -1 }).limit(12),
+    ]);
 
-    // Get ADMIN-UPDATED prices from database
-    const latestGoldPrice = await Price.findOne({ type: 'gold' }).sort({ createdAt: -1 });
-    const latestSilverPrice = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 });
-    const currencies = await Currency.find();
-    
-    const currencyMap = {};
-    currencies.forEach(c => {
-      currencyMap[c.currency] = {
-        rate: c.adjustedRate,
-        difference: c.difference,
-      };
-    });
-
-    const baseGoldPrice = latestGoldPrice ? latestGoldPrice.adjustedPricePKR : 0;
-    const baseSilverPrice = latestSilverPrice ? latestSilverPrice.adjustedPricePKR : 0;
-
-    const goldFinalPrice = baseGoldPrice + (admin.priceDifference || 0);
-    const silverFinalPrice = baseSilverPrice + (admin.priceDifference || 0);
+    const basePKR_24k = livePrices.gold.pricePerTolaPKR;
+    const base2385 = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
 
     res.status(200).json({
       success: true,
@@ -234,249 +144,175 @@ export const getShopById = async (req, res) => {
         shopLogo: admin.shopLogo,
         phoneNumber: admin.phoneNumber,
         address: admin.address,
-        priceDifference: admin.priceDifference || 0,
+        city: admin.city,
         prices: {
-          gold: {
-            basePrice: baseGoldPrice,
-            finalPrice: goldFinalPrice,
-            difference: admin.priceDifference || 0,
-          },
-          silver: {
-            basePrice: baseSilverPrice,
-            finalPrice: silverFinalPrice,
-            difference: admin.priceDifference || 0,
-          },
+          gold_24k: { basePrice: basePKR_24k, finalPrice: applyPriceDifference(basePKR_24k, admin.diff_24k), diff: admin.diff_24k },
+          gold_2385k: { basePrice: base2385, finalPrice: applyPriceDifference(base2385, admin.diff_2385k), diff: admin.diff_2385k },
         },
-      },
-      currencyRates: {
-        USD: currencyMap.USD?.rate || null,
-        SAR: currencyMap.SAR?.rate || null,
-        AED: currencyMap.AED?.rate || null,
+        pictures,
       },
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Place order (Buy/Sell Gold, Silver, or Currencies)
-// @route   POST /api/customer/orders
-// @access  Private/Customer
+// ── PLACE ORDER ───────────────────────────────────────────
 export const placeOrder = async (req, res) => {
   try {
-    const { adminId, items, paymentMethod, notes, orderType } = req.body;
+    const { adminId, orderType, metalType, carat, quantity, unit, paymentMethod, notes } = req.body;
 
-    // Get admin details
-    const admin = await Admin.findById(adminId);
-    if (!admin || !admin.isActive) {
-      return res.status(404).json({ message: 'Shop not found' });
+    const customer = await Customer.findById(req.user.id);
+    if (!customer.isActive || customer.status !== 'approved') {
+      return res.status(403).json({ message: 'Your account must be approved before placing orders.' });
+    }
+    if (customer.isFlagged) {
+      return res.status(403).json({ message: 'Your account has been flagged. Please contact the shop.' });
     }
 
-    // Get ADMIN-UPDATED prices from database
-    const latestGoldPrice = await Price.findOne({ type: 'gold' }).sort({ createdAt: -1 });
-    const latestSilverPrice = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 });
-    const currencies = await Currency.find();
-    
-    const currencyMap = {};
-    currencies.forEach(c => {
-      currencyMap[c.currency] = c.adjustedRate;
+    const admin = await Admin.findOne({ _id: adminId, isActive: true });
+    if (!admin) return res.status(404).json({ message: 'Shop not found or inactive' });
+
+    // Get live market prices
+    const livePrices = await fetchAllPrices();
+    const basePKR_24k = livePrices.gold.pricePerTolaPKR;
+    const base2385 = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
+
+    // Determine price per tola based on carat
+    let basePricePerTola, adminDiff;
+    if (metalType === 'gold') {
+      if (carat === '24k') { basePricePerTola = basePKR_24k; adminDiff = admin.diff_24k; }
+      else { basePricePerTola = base2385; adminDiff = admin.diff_2385k; }
+    } else {
+      basePricePerTola = livePrices.silver.pricePerTolaPKR;
+      adminDiff = admin.diff_silver;
+    }
+
+    const finalPricePerTola = applyPriceDifference(basePricePerTola, adminDiff);
+    const { tola, gram } = convertQuantity(Number(quantity), unit);
+    const totalAmount = calculateTotalPrice(Number(quantity), unit, finalPricePerTola);
+
+    // Trusted customers skip approval
+    const orderStatus = customer.isTrusted ? 'approved' : 'pending';
+
+    const order = await Order.create({
+      customerId: req.user.id,
+      adminId,
+      orderType, metalType, carat,
+      quantity: Number(quantity), unit,
+      quantityInTola: tola,
+      quantityInGram: gram,
+      marketPriceUSD: livePrices.gold.priceUSD,
+      dollarRatePKR: livePrices.currencies.USD.rate,
+      basePricePerTolaPKR: basePricePerTola,
+      adminDiffPKR: adminDiff,
+      finalPricePerTolaPKR: finalPricePerTola,
+      totalAmount,
+      paymentMethod: paymentMethod || 'cash',
+      notes: notes || null,
+      status: orderStatus,
+      ...(orderStatus === 'approved' && { approvedBy: adminId, approvedAt: new Date() }),
     });
 
-    const baseGoldPrice = latestGoldPrice ? latestGoldPrice.adjustedPricePKR : 0;
-    const baseSilverPrice = latestSilverPrice ? latestSilverPrice.adjustedPricePKR : 0;
-
-    // Calculate order total
-    let totalAmount = 0;
-    const orderItems = [];
-
-    for (const item of items) {
-      let finalPrice;
-      
-      if (item.type === 'gold') {
-        finalPrice = baseGoldPrice + (admin.priceDifference || 0);
-      } else if (item.type === 'silver') {
-        finalPrice = baseSilverPrice + (admin.priceDifference || 0);
-      } else if (item.type === 'USD') {
-        finalPrice = currencyMap.USD || 0;
-      } else if (item.type === 'SAR') {
-        finalPrice = currencyMap.SAR || 0;
-      } else if (item.type === 'AED') {
-        finalPrice = currencyMap.AED || 0;
-      } else {
-        return res.status(400).json({ message: 'Invalid item type. Use: gold, silver, USD, SAR, AED' });
-      }
-
-      const itemTotal = finalPrice * item.quantity;
-      totalAmount += itemTotal;
-
-      orderItems.push({
-        type: item.type,
-        quantity: item.quantity,
-        rate: finalPrice,
-        totalPrice: itemTotal,
+    // Notify admin (unless auto-approved)
+    if (orderStatus === 'pending') {
+      await Notification.create({
+        userId: adminId,
+        userModel: 'Admin',
+        title: 'New Order Received',
+        message: `${customer.name} wants to ${orderType} ${quantity} ${unit} of ${metalType} (${carat}). Total: PKR ${totalAmount.toLocaleString()}`,
+        type: 'order',
+        data: { orderId: order._id, customerId: req.user.id, totalAmount },
       });
     }
 
-    // Create order
-    const order = await Order.create({
-      customerId: req.user.id,
-      adminId: adminId,
-      items: orderItems,
-      totalAmount: totalAmount,
-      paymentMethod: paymentMethod || 'cash',
-      notes: notes || null,
-      orderType: orderType || 'buy', // buy or sell
-      status: 'pending',
-    });
-
-    // Send notification to admin
-    await Notification.create({
-      userId: adminId,
-      userModel: 'Admin',
-      title: 'New Order Received',
-      message: `New order #${order._id} from ${req.user.name} for Rs. ${totalAmount.toFixed(2)}`,
-      type: 'order',
-      data: { 
-        orderId: order._id, 
-        customerId: req.user.id,
-        customerName: req.user.name,
-        totalAmount: totalAmount,
-      },
-    });
-
-    // Send notification to customer
+    // Always notify customer
     await Notification.create({
       userId: req.user.id,
       userModel: 'Customer',
-      title: 'Order Placed Successfully',
-      message: `Your order #${order._id} has been placed. Waiting for shop approval.`,
+      title: orderStatus === 'approved' ? 'Order Auto-Approved!' : 'Order Placed!',
+      message: orderStatus === 'approved'
+        ? `As a trusted customer, your order has been auto-approved. Total: PKR ${totalAmount.toLocaleString()}`
+        : `Your order has been placed and is awaiting shop approval.`,
       type: 'order',
-      data: { orderId: order._id, totalAmount: totalAmount },
+      data: { orderId: order._id, totalAmount },
     });
+
+    // Update primaryAdminId if first time
+    if (!customer.primaryAdminId) {
+      customer.primaryAdminId = adminId;
+      await customer.save();
+    }
 
     res.status(201).json({
       success: true,
-      message: 'Order placed successfully',
+      message: orderStatus === 'approved' ? 'Order placed and auto-approved (trusted customer)' : 'Order placed successfully, awaiting shop approval.',
       order: {
         id: order._id,
-        items: order.items,
-        totalAmount: order.totalAmount,
+        orderType, metalType, carat,
+        quantity, unit,
+        quantityInTola: tola,
+        quantityInGram: gram,
+        pricePerTola: finalPricePerTola,
+        totalAmount,
         status: order.status,
         createdAt: order.createdAt,
       },
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Get customer orders
-// @route   GET /api/customer/orders
-// @access  Private/Customer
+// ── MY ORDERS ─────────────────────────────────────────────
 export const getMyOrders = async (req, res) => {
   try {
-    const orders = await Order.find({ customerId: req.user.id })
-      .populate('adminId', 'shopName shopLogo phoneNumber')
-      .sort({ createdAt: -1 });
+    const { status, orderType, page = 1, limit = 20 } = req.query;
+    const query = { customerId: req.user.id };
+    if (status) query.status = status;
+    if (orderType) query.orderType = orderType;
 
-    res.status(200).json({
-      success: true,
-      count: orders.length,
-      orders,
-    });
+    const skip = (Number(page) - 1) * Number(limit);
+    const [orders, total] = await Promise.all([
+      Order.find(query)
+        .populate('adminId', 'shopName shopLogo phoneNumber address')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
+      Order.countDocuments(query),
+    ]);
+
+    res.status(200).json({ success: true, total, page: Number(page), pages: Math.ceil(total / Number(limit)), orders });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Get single order details
-// @route   GET /api/customer/orders/:id
-// @access  Private/Customer
 export const getOrderById = async (req, res) => {
   try {
     const order = await Order.findOne({ _id: req.params.id, customerId: req.user.id })
       .populate('adminId', 'shopName shopLogo phoneNumber address');
+    if (!order) return res.status(404).json({ message: 'Order not found' });
 
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
+    let receipt = null;
+    if (order.status === 'completed') {
+      const [admin, customer] = await Promise.all([
+        Admin.findById(order.adminId),
+        Customer.findById(req.user.id),
+      ]);
+      receipt = generateReceipt(order, admin, customer);
     }
 
-    res.status(200).json({
-      success: true,
-      order,
-    });
+    res.status(200).json({ success: true, order, receipt });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Get customer notifications
-// @route   GET /api/customer/notifications
-// @access  Private/Customer
-export const getNotifications = async (req, res) => {
-  try {
-    const notifications = await Notification.find({ 
-      userId: req.user.id, 
-      userModel: 'Customer' 
-    })
-    .sort({ createdAt: -1 })
-    .limit(50);
-
-    const unreadCount = await Notification.countDocuments({ 
-      userId: req.user.id, 
-      userModel: 'Customer',
-      isRead: false 
-    });
-
-    res.status(200).json({
-      success: true,
-      unreadCount,
-      notifications,
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-// @desc    Mark notification as read
-// @route   PUT /api/customer/notifications/:id/read
-// @access  Private/Customer
-export const markNotificationRead = async (req, res) => {
-  try {
-    const notification = await Notification.findOne({ 
-      _id: req.params.id, 
-      userId: req.user.id 
-    });
-
-    if (!notification) {
-      return res.status(404).json({ message: 'Notification not found' });
-    }
-
-    notification.isRead = true;
-    await notification.save();
-
-    res.status(200).json({
-      success: true,
-      message: 'Notification marked as read',
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-// @desc    Update customer profile
-// @route   PUT /api/customer/profile
-// @access  Private/Customer
+// ── PROFILE ───────────────────────────────────────────────
 export const updateProfile = async (req, res) => {
   try {
     const { name, phoneNumber, whatsappNumber, address, city } = req.body;
-
     const customer = await Customer.findById(req.user.id);
 
     if (name) customer.name = name;
@@ -484,50 +320,55 @@ export const updateProfile = async (req, res) => {
     if (whatsappNumber) customer.whatsappNumber = whatsappNumber;
     if (address) customer.address = address;
     if (city) customer.city = city;
-
     await customer.save();
 
     res.status(200).json({
       success: true,
-      message: 'Profile updated successfully',
-      customer: {
-        name: customer.name,
-        email: customer.email,
-        phoneNumber: customer.phoneNumber,
-        whatsappNumber: customer.whatsappNumber,
-        address: customer.address,
-        city: customer.city,
-      },
+      message: 'Profile updated',
+      customer: { name: customer.name, email: customer.email, phoneNumber: customer.phoneNumber, whatsappNumber: customer.whatsappNumber, address: customer.address, city: customer.city },
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
 
-// @desc    Get WhatsApp contact for shop
-// @route   GET /api/customer/shops/:id/whatsapp
-// @access  Private/Customer
+// ── NOTIFICATIONS ─────────────────────────────────────────
+export const getNotifications = async (req, res) => {
+  try {
+    const [notifications, unreadCount] = await Promise.all([
+      Notification.find({ userId: req.user.id, userModel: 'Customer' }).sort({ createdAt: -1 }).limit(50),
+      Notification.countDocuments({ userId: req.user.id, userModel: 'Customer', isRead: false }),
+    ]);
+    res.status(200).json({ success: true, unreadCount, notifications });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+export const markNotificationRead = async (req, res) => {
+  try {
+    await Notification.findOneAndUpdate({ _id: req.params.id, userId: req.user.id }, { isRead: true });
+    res.status(200).json({ success: true, message: 'Notification marked as read' });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── WHATSAPP CONTACT ──────────────────────────────────────
 export const getWhatsAppContact = async (req, res) => {
   try {
-    const admin = await Admin.findById(req.params.id);
-    
-    if (!admin || !admin.isActive) {
-      return res.status(404).json({ message: 'Shop not found' });
-    }
+    const admin = await Admin.findOne({ _id: req.params.id, isActive: true });
+    if (!admin) return res.status(404).json({ message: 'Shop not found' });
 
-    // Get the customer's WhatsApp number
     const customer = await Customer.findById(req.user.id);
-    const customerWhatsApp = customer.whatsappNumber || customer.phoneNumber;
+    const message = `Hello, I am ${customer.name}. I would like to inquire about gold.`;
 
     res.status(200).json({
       success: true,
-      shopWhatsApp: admin.phoneNumber,
-      customerWhatsApp: customerWhatsApp,
-      whatsappLink: `https://wa.me/${admin.phoneNumber.replace(/[^0-9]/g, '')}`,
+      shopWhatsApp: admin.whatsappNumber || admin.phoneNumber,
+      whatsappLink: generateWhatsAppLink(admin.whatsappNumber || admin.phoneNumber, message),
     });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };

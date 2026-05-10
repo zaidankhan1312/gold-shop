@@ -1,56 +1,42 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { Toaster } from 'react-hot-toast';
-import SuperAdminLayout from './components/Layout/SuperAdminLayout';
-import Dashboard from './pages/superadmin/Dashboard';
-import AdminsList from './pages/superadmin/AdminsList';
-import CreateAdmin from './pages/superadmin/CreateAdmin';
-import MarketPrice from './pages/superadmin/MarketPrice';
-import Currencies from './pages/superadmin/Currencies';
-import Analytics from './pages/superadmin/Analytics';
+import { AuthProvider } from './contexts/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import Layout from './components/Layout/Layout';
 import Login from './pages/Login';
-import Register from './pages/Register';
-import authService from './services/authService';
-
-// Protected Route Component
-const ProtectedRoute = ({ children, allowedRoles }) => {
-  const isAuthenticated = authService.isAuthenticated();
-  const userRole = authService.getUserRole();
-  
-  if (!isAuthenticated) {
-    return <Navigate to="/login" />;
-  }
-  
-  if (allowedRoles && !allowedRoles.includes(userRole)) {
-    return <Navigate to="/login" />;
-  }
-  
-  return children;
-};
+import Dashboard from './pages/Super_Admin_Dashboard/Dashboard';
+import PriceManagement from './pages/Super_Admin_Dashboard/PriceManagement';
+import AdminManagement from './pages/Super_Admin_Dashboard/AdminManagement';
+import Analytics from './pages/Super_Admin_Dashboard/Analytics';
+import Orders from './pages/Orders';
+import Customers from './pages/Customers';
+import Media from './pages/Media';
+import Notifications from './pages/Notifications';
+import NotFound from './pages/NotFound';
 
 function App() {
   return (
     <Router>
-      <Toaster position="top-right" />
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        
-        <Route path="/super-admin" element={
-          <ProtectedRoute allowedRoles={['super_admin']}>
-            <SuperAdminLayout />
-          </ProtectedRoute>
-        }>
-          <Route index element={<Navigate to="dashboard" />} />
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="admins" element={<AdminsList />} />
-          <Route path="create-admin" element={<CreateAdmin />} />
-          <Route path="market-price" element={<MarketPrice />} />
-          <Route path="currencies" element={<Currencies />} />
-          <Route path="analytics" element={<Analytics />} />
-        </Route>
-        
-        <Route path="/" element={<Navigate to="/login" />} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          
+          <Route element={<ProtectedRoute requiredRole="super_admin" />}>
+            <Route element={<Layout />}>
+              <Route index element={<Dashboard />} />
+              <Route path="prices" element={<PriceManagement />} />
+              <Route path="admins" element={<AdminManagement />} />
+              <Route path="analytics" element={<Analytics />} />
+              <Route path="orders" element={<Orders />} />
+              <Route path="customers" element={<Customers />} />
+              <Route path="media" element={<Media />} />
+              <Route path="notifications" element={<Notifications />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Route>
+          
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </AuthProvider>
     </Router>
   );
 }

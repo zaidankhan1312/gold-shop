@@ -1,4 +1,24 @@
 @import "tailwindcss";
 
+@theme {
+  --color-gold-50: #FFF9E6;
+  --color-gold-100: #FFECB3;
+  --color-gold-200: #FFD54F;
+  --color-gold-300: #FFCA28;
+  --color-gold-400: #FFB300;
+  --color-gold-500: #DAA520;
+  --color-gold-600: #B8860B;
+  --color-gold-700: #8B6508;
+  --color-gold-800: #5E3A00;
+  --color-gold-900: #3E2500;
+  --color-luxury-dark: #1A1A2E;
+  --color-luxury-darker: #16213E;
+  --color-luxury-soft: #0F3460;
+  --color-luxury-accent: #E94560;
+}
 
-
+@layer base {
+  body {
+    @apply antialiased text-gray-800;
+  }
+}

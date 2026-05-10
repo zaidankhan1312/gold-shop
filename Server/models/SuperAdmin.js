@@ -1,45 +1,38 @@
+// ============================================================
+// models/SuperAdmin.js
+// ============================================================
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
 const superAdminSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: true,
+  name: { type: String, required: true, trim: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  password: { type: String, required: true, minlength: 8 },
+  profilePicture: { type: String, default: null },
+  cloudinaryPublicId: { type: String, default: null },
+  isActive: { type: Boolean, default: true },
+  // Super admin's own price adjustments (shown on home page as SA shop)
+  diff_24k: { type: Number, default: 0 },        // PKR added/subtracted per tola for 24K
+  diff_2385k: { type: Number, default: 0 },      // PKR added/subtracted per tola for 23.85K
+  // Super admin's currency adjustments
+  currencyDiff: {
+    USD: { type: Number, default: 0 },
+    SAR: { type: Number, default: 0 },
+    AED: { type: Number, default: 0 },
   },
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    lowercase: true,
-  },
-  password: {
-    type: String,
-    required: true,
-  },
-  profilePicture: {
-    type: String,
-    default: null,
-  },
-  isActive: {
-    type: Boolean,
-    default: true,
-  },
-}, {
-  timestamps: true,
-});
+  shopName: { type: String, default: 'GoldChain HQ' },
+  phoneNumber: { type: String, default: null },
+  address: { type: String, default: null },
+}, { timestamps: true });
 
-// Hash password before saving
-superAdminSchema.pre('save', async function(next) {
+superAdminSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
-  
-  const salt = await bcrypt.genSalt(10);
-  this.password = await bcrypt.hash(this.password, salt);
+  this.password = await bcrypt.hash(this.password, 12);
   next();
 });
 
-// Compare password method
-superAdminSchema.methods.comparePassword = async function(password) {
-  return await bcrypt.compare(password, this.password);
+superAdminSchema.methods.comparePassword = async function (password) {
+  return bcrypt.compare(password, this.password);
 };
 
 const SuperAdmin = mongoose.model('SuperAdmin', superAdminSchema);

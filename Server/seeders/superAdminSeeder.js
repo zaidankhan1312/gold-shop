@@ -1,3 +1,6 @@
+// ============================================================
+// seeders/SuperAdminSeeder.js
+// ============================================================
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import SuperAdmin from '../models/SuperAdmin.js';
@@ -9,39 +12,25 @@ const createSuperAdmin = async () => {
   try {
     await connectDB();
 
-    // Check if super admin already exists
-    const superAdminExists = await SuperAdmin.findOne({ email: 'superadmin@example.com' });
-    
-    if (superAdminExists) {
-      console.log('Super Admin already exists:');
-      console.log({
-        name: superAdminExists.name,
-        email: superAdminExists.email,
-        role: 'super_admin',
-      });
+    const existing = await SuperAdmin.findOne({ email: process.env.SA_EMAIL || 'superadmin@goldchain.pk' });
+    if (existing) {
+      console.log('✅ Super Admin already exists:', existing.email);
       process.exit(0);
     }
 
-    // Create super admin
-    const superAdmin = await SuperAdmin.create({
-      name: 'Super Admin',
-      email: 'superadmin@example.com',
-      password: 'SuperAdmin123!',
+    const sa = await SuperAdmin.create({
+      name: process.env.SA_NAME || 'Super Admin',
+      email: process.env.SA_EMAIL || 'superadmin@goldchain.pk',
+      password: process.env.SA_PASSWORD || 'SuperAdmin@123!',
+      shopName: 'GoldChain HQ',
     });
 
-    console.log('✅ Super Admin created successfully in superadmins collection:');
-    console.log({
-      name: superAdmin.name,
-      email: superAdmin.email,
-      password: 'SuperAdmin123!',
-      role: 'super_admin',
-      collection: 'superadmins'
-    });
-    console.log('\n⚠️  Please change the password after first login!');
-
+    console.log('✅ Super Admin created:');
+    console.log({ name: sa.name, email: sa.email, password: process.env.SA_PASSWORD || 'SuperAdmin@123!' });
+    console.log('\n⚠️  CHANGE YOUR PASSWORD AFTER FIRST LOGIN!');
     process.exit(0);
   } catch (error) {
-    console.error('❌ Error creating super admin:', error);
+    console.error('❌ Seeder error:', error.message);
     process.exit(1);
   }
 };

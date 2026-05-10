@@ -1,43 +1,68 @@
+// ============================================================
+// routes/adminRoutes.js
+// ============================================================
 import express from 'express';
-import { protect } from '../middleware/auth.js';
+import { protect, adminOnly } from '../middleware/auth.js';
+import { upload } from '../middleware/upload.js';
+import { uploadLimiter } from '../middleware/rateLimit.js';
 import {
   getDashboard,
   updatePriceDifference,
-  uploadPicture,
-  getPictures,
-  deletePicture,
+  updateShopSettings,
   getPendingCustomers,
-  approveCustomer,
   getAllCustomers,
+  approveCustomer,
+  rejectCustomer,
+  trustCustomer,
+  flagCustomer,
   getOrders,
   approveOrder,
+  rejectOrder,
+  completeOrder,
+  getOrderReceipt,
+  uploadPicture,
+  getPictures,
+  getSharedPictures,
+  deletePicture,
   getAnalytics,
   getNotifications,
   markNotificationRead,
+  markAllNotificationsRead,
+  getWhatsAppLink,
 } from '../controllers/adminController.js';
 
 const router = express.Router();
+router.use(protect, adminOnly);
 
-// All routes require authentication (Admin or Super Admin)
-router.use(protect);
-
-// Dashboard & Prices
+// Dashboard
 router.get('/dashboard', getDashboard);
+
+// Pricing
 router.put('/price-difference', updatePriceDifference);
 
-// Picture Management
-router.post('/pictures', uploadPicture);
-router.get('/pictures', getPictures);
-router.delete('/pictures/:id', deletePicture);
+// Shop settings (with optional logo upload)
+router.put('/settings', upload.single('logo'), updateShopSettings);
 
-// Customer Management
-router.get('/pending-customers', getPendingCustomers);
-router.put('/approve-customer/:id', approveCustomer);
+// Customer management
+router.get('/customers/pending', getPendingCustomers);
 router.get('/customers', getAllCustomers);
+router.put('/customers/:id/approve', approveCustomer);
+router.put('/customers/:id/reject', rejectCustomer);
+router.put('/customers/:id/trust', trustCustomer);
+router.put('/customers/:id/flag', flagCustomer);
 
-// Order Management
+// Order management
 router.get('/orders', getOrders);
-router.put('/approve-order/:id', approveOrder);
+router.put('/orders/:id/approve', approveOrder);
+router.put('/orders/:id/reject', rejectOrder);
+router.put('/orders/:id/complete', completeOrder);
+router.get('/orders/:id/receipt', getOrderReceipt);
+
+// Media
+router.post('/pictures', uploadLimiter, upload.single('image'), uploadPicture);
+router.get('/pictures', getPictures);
+router.get('/pictures/shared', getSharedPictures);
+router.delete('/pictures/:id', deletePicture);
 
 // Analytics
 router.get('/analytics', getAnalytics);
@@ -45,5 +70,9 @@ router.get('/analytics', getAnalytics);
 // Notifications
 router.get('/notifications', getNotifications);
 router.put('/notifications/:id/read', markNotificationRead);
+router.put('/notifications/read-all', markAllNotificationsRead);
+
+// WhatsApp
+router.post('/whatsapp-link', getWhatsAppLink);
 
 export default router;

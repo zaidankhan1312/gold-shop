@@ -1,261 +1,276 @@
+// ============================================================
+// utils/goldPriceCalculator.js
+// ============================================================
+// PRODUCTION RULES:
+//  1. Never return a hardcoded price — throw so the caller shows an error.
+//  2. Always log which API succeeded so you can monitor health.
+//  3. Cache aggressively (5 min) to avoid hammering free-tier limits.
+// ============================================================
+
 import axios from 'axios';
 
-// Formula: (gold/silver price in USD * dollar rate in PKR) / 2.666 = price per tola in PKR
-export const calculatePricePerTola = (priceUSD, dollarRatePKR) => {
-  const pricePerTolaPKR = (priceUSD * dollarRatePKR) / 2.666;
-  return Math.round(pricePerTolaPKR * 100) / 100;
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+export const TOLA_IN_GRAMS   = 11.6638;          // 1 tola = 11.6638 g (standard)
+export const TROY_OZ_IN_GRAMS = 31.1035;         // 1 troy oz = 31.1035 g
+export const TOLA_DIVISOR    = TROY_OZ_IN_GRAMS / TOLA_IN_GRAMS; // ~2.6667
+
+// ─── Simple in-memory cache ───────────────────────────────────────────────────
+
+const cache = new Map();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+function fromCache(key) {
+  const entry = cache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > CACHE_TTL_MS) { cache.delete(key); return null; }
+  return entry.value;
+}
+function toCache(key, value) {
+  cache.set(key, { value, ts: Date.now() });
+  return value;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+// Axios instance with strict timeout
+const http = axios.create({ timeout: 10_000 });
+
+async function tryAPIs(label, attempts) {
+  const errors = [];
+  for (const { name, fn } of attempts) {
+    try {
+      const value = await fn();
+      if (value != null && isFinite(value) && value > 0) {
+        console.log(`✅ [${label}] via ${name}: ${value}`);
+        return value;
+      }
+    } catch (e) {
+      const msg = e?.response?.status
+        ? `HTTP ${e.response.status}`
+        : e?.message ?? String(e);
+      console.warn(`⚠️  [${label}] ${name} failed: ${msg}`);
+      errors.push(`${name}: ${msg}`);
+    }
+  }
+  // ALL APIs failed — do NOT fall back to a hardcoded value.
+  throw new Error(`[${label}] All price sources failed:\n${errors.join('\n')}`);
+}
+
+// ─── Core formula ─────────────────────────────────────────────────────────────
+
+export const calculatePricePerTola = (priceUSD, dollarRatePKR) =>
+  Math.round(((priceUSD * dollarRatePKR) / TOLA_DIVISOR) * 100) / 100;
+
+export const applyPriceDifference = (basePKR, difference) =>
+  Math.round((basePKR + (difference ?? 0)) * 100) / 100;
+
+export const convertQuantity = (quantity, unit) => {
+  if (unit === 'tola') {
+    return { tola: quantity, gram: Math.round(quantity * TOLA_IN_GRAMS * 100) / 100 };
+  }
+  return { tola: Math.round((quantity / TOLA_IN_GRAMS) * 10_000) / 10_000, gram: quantity };
 };
 
-export const applyPriceDifference = (basePricePKR, difference) => {
-  return basePricePKR + difference;
+export const calculateTotalPrice = (quantity, unit, pricePerTola) => {
+  const { tola } = convertQuantity(quantity, unit);
+  return Math.round(tola * pricePerTola * 100) / 100;
 };
 
-// Fetch REAL Gold price from API
+// ─── Gold (USD / troy oz) ─────────────────────────────────────────────────────
+//
+// Priority:
+//  1. GoldAPI.io  — requires GOLDAPI_KEY in .env (free tier: 1 req/min, 100/day)
+//     https://www.goldapi.io  → free plan is enough for a dashboard that refreshes every 5 min
+//  2. Metals-API  — requires METALS_API_KEY in .env (free tier: 100/month)
+//     https://metals-api.com
+//  3. Yahoo Finance GC=F futures (unofficial — no key needed but unreliable)
+//     Used only as a last resort; logs a warning every time.
+
 export const fetchGoldPriceUSD = async () => {
-  try {
-    // Method 1: Using MetalPriceAPI (requires API key)
-    if (process.env.GOLD_API_KEY && process.env.GOLD_API_KEY !== 'your_metalpriceapi_key_here') {
-      const response = await axios.get(`${process.env.GOLD_API_URL}`, {
-        params: {
-          api_key: process.env.GOLD_API_KEY,
-          base: 'USD',
-          symbols: 'XAU'
-        }
-      });
-      
-      if (response.data && response.data.rates) {
-        const goldPrice = response.data.rates.XAU;
-        console.log(`✅ Live Gold Price: $${goldPrice}/ounce`);
-        return goldPrice;
-      }
-    }
+  const cacheKey = 'gold_usd';
+  const cached = fromCache(cacheKey);
+  if (cached) return cached;
 
-    // Method 2: Using GoldAPI.io
-    try {
-      const response = await axios.get('https://www.goldapi.io/api/XAU/USD', {
-        headers: {
-          'x-access-token': 'goldapi-10keydemo-10keydemo123'
-        }
-      });
-      
-      if (response.data && response.data.price) {
-        const goldPrice = response.data.price;
-        console.log(`✅ Live Gold Price: $${goldPrice}/ounce`);
-        return goldPrice;
-      }
-    } catch (error) {}
+  const value = await tryAPIs('Gold USD/oz', [
+    {
+      name: 'GoldAPI.io',
+      fn: async () => {
+        if (!process.env.GOLDAPI_KEY) throw new Error('GOLDAPI_KEY not set');
+        const r = await http.get('https://www.goldapi.io/api/XAU/USD', {
+          headers: { 'x-access-token': process.env.GOLDAPI_KEY, 'Content-Type': 'application/json' },
+        });
+        return r.data?.price; // USD per troy oz, spot price
+      },
+    },
+    {
+      name: 'Metals-API',
+      fn: async () => {
+        if (!process.env.METALS_API_KEY) throw new Error('METALS_API_KEY not set');
+        const r = await http.get('https://metals-api.com/api/latest', {
+          params: { access_key: process.env.METALS_API_KEY, base: 'USD', symbols: 'XAU' },
+        });
+        // rates.XAU = oz per USD → invert
+        const xau = r.data?.rates?.XAU;
+        return xau ? 1 / xau : null;
+      },
+    },
+    {
+      name: 'Yahoo Finance GC=F (last resort)',
+      fn: async () => {
+        console.warn('⚠️  Using Yahoo Finance GC=F — unreliable, add a proper API key!');
+        const r = await http.get('https://query1.finance.yahoo.com/v8/finance/chart/GC=F');
+        return r.data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+      },
+    },
+  ]);
 
-    // Method 3: Gold Price API
-    try {
-      const response = await axios.get('https://api.goldprice.org/api/v1/gold/current-price/USD');
-      if (response.data && response.data.price) {
-        const goldPrice = response.data.price;
-        console.log(`✅ Live Gold Price: $${goldPrice}/ounce`);
-        return goldPrice;
-      }
-    } catch (error) {}
-
-    // Method 4: Yahoo Finance
-    try {
-      const response = await axios.get('https://query1.finance.yahoo.com/v8/finance/chart/GC=F');
-      if (response.data && response.data.chart && response.data.chart.result[0]) {
-        const goldPrice = response.data.chart.result[0].meta.regularMarketPrice;
-        console.log(`✅ Live Gold Price: $${goldPrice}/ounce`);
-        return goldPrice;
-      }
-    } catch (error) {}
-
-    console.log('⚠️ Using approximate gold price: $2030/ounce');
-    return 2030;
-    
-  } catch (error) {
-    console.log('⚠️ Using fallback gold price: $2030/ounce');
-    return 2030;
-  }
+  return toCache(cacheKey, value);
 };
 
-// Fetch REAL Silver price from API
+// ─── Silver (USD / troy oz) ───────────────────────────────────────────────────
+//
+// Priority:
+//  1. GoldAPI.io  (same key, supports XAG)
+//  2. Metals-API  (same key, supports XAG)
+//  3. Yahoo Finance SI=F (last resort)
+
 export const fetchSilverPriceUSD = async () => {
-  try {
-    // Yahoo Finance Silver (SI=F)
-    const response = await axios.get('https://query1.finance.yahoo.com/v8/finance/chart/SI=F', {
-      timeout: 10000
-    });
-    
-    if (response.data && response.data.chart && response.data.chart.result[0]) {
-      const silverPrice = response.data.chart.result[0].meta.regularMarketPrice;
-      console.log(`✅ Live Silver Price: $${silverPrice}/ounce`);
-      return silverPrice;
-    }
-  } catch (error) {}
+  const cacheKey = 'silver_usd';
+  const cached = fromCache(cacheKey);
+  if (cached) return cached;
 
-  try {
-    // MetalPrice API for Silver
-    if (process.env.GOLD_API_KEY && process.env.GOLD_API_KEY !== 'your_metalpriceapi_key_here') {
-      const response = await axios.get(`${process.env.GOLD_API_URL}`, {
-        params: {
-          api_key: process.env.GOLD_API_KEY,
-          base: 'USD',
-          symbols: 'XAG'
-        }
-      });
-      
-      if (response.data && response.data.rates) {
-        const silverPrice = response.data.rates.XAG;
-        console.log(`✅ Live Silver Price: $${silverPrice}/ounce`);
-        return silverPrice;
-      }
-    }
-  } catch (error) {}
+  const value = await tryAPIs('Silver USD/oz', [
+    {
+      name: 'GoldAPI.io',
+      fn: async () => {
+        if (!process.env.GOLDAPI_KEY) throw new Error('GOLDAPI_KEY not set');
+        const r = await http.get('https://www.goldapi.io/api/XAG/USD', {
+          headers: { 'x-access-token': process.env.GOLDAPI_KEY, 'Content-Type': 'application/json' },
+        });
+        return r.data?.price;
+      },
+    },
+    {
+      name: 'Metals-API',
+      fn: async () => {
+        if (!process.env.METALS_API_KEY) throw new Error('METALS_API_KEY not set');
+        const r = await http.get('https://metals-api.com/api/latest', {
+          params: { access_key: process.env.METALS_API_KEY, base: 'USD', symbols: 'XAG' },
+        });
+        const xag = r.data?.rates?.XAG;
+        return xag ? 1 / xag : null;
+      },
+    },
+    {
+      name: 'Yahoo Finance SI=F (last resort)',
+      fn: async () => {
+        console.warn('⚠️  Using Yahoo Finance SI=F — unreliable, add a proper API key!');
+        const r = await http.get('https://query1.finance.yahoo.com/v8/finance/chart/SI=F');
+        return r.data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+      },
+    },
+  ]);
 
-  console.log('⚠️ Using approximate silver price: $25/ounce');
-  return 25;
+  return toCache(cacheKey, value);
 };
 
-// Fetch REAL Dollar to PKR rate
-export const fetchDollarRatePKR = async () => {
-  try {
-    const response = await axios.get('https://api.exchangerate-api.com/v4/latest/USD');
-    
-    if (response.data && response.data.rates && response.data.rates.PKR) {
-      const dollarRate = response.data.rates.PKR;
-      console.log(`✅ Live Dollar Rate: 1 USD = ${dollarRate} PKR`);
-      return dollarRate;
-    }
-  } catch (error) {}
+// ─── Currency rates (PKR per 1 foreign unit) ──────────────────────────────────
+//
+// Priority:
+//  1. ExchangeRate-API (free tier: 1500 req/month, no key needed for v4)
+//  2. Open Exchange Rates — requires OPENEXCHANGE_APP_ID in .env (free: 1000/month)
+//     https://openexchangerates.org
+//  3. Fawaz Ahmed CDN (no key, updated daily — good last resort)
 
-  try {
-    const response = await axios.get('https://open.er-api.com/v6/latest/USD');
-    
-    if (response.data && response.data.rates && response.data.rates.PKR) {
-      const dollarRate = response.data.rates.PKR;
-      console.log(`✅ Live Dollar Rate: 1 USD = ${dollarRate} PKR`);
-      return dollarRate;
-    }
-  } catch (error) {}
+async function fetchPKRRate(foreignCode) {
+  const cacheKey = `fx_${foreignCode}_PKR`;
+  const cached = fromCache(cacheKey);
+  if (cached) return cached;
 
-  try {
-    const response = await axios.get('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json');
-    
-    if (response.data && response.data.usd && response.data.usd.pkr) {
-      const dollarRate = response.data.usd.pkr;
-      console.log(`✅ Live Dollar Rate: 1 USD = ${dollarRate} PKR`);
-      return dollarRate;
-    }
-  } catch (error) {}
+  const value = await tryAPIs(`${foreignCode}/PKR`, [
+    {
+      name: 'ExchangeRate-API v4',
+      fn: async () => {
+        const r = await http.get(`https://api.exchangerate-api.com/v4/latest/${foreignCode}`);
+        return r.data?.rates?.PKR;
+      },
+    },
+    {
+      name: 'Open Exchange Rates',
+      fn: async () => {
+        if (!process.env.OPENEXCHANGE_APP_ID) throw new Error('OPENEXCHANGE_APP_ID not set');
+        // OER base is always USD on free plan, so fetch USD rates then cross
+        const r = await http.get('https://openexchangerates.org/api/latest.json', {
+          params: { app_id: process.env.OPENEXCHANGE_APP_ID, symbols: `PKR,${foreignCode}` },
+        });
+        const pkrPerUSD = r.data?.rates?.PKR;
+        const foreignPerUSD = r.data?.rates?.[foreignCode];
+        if (!pkrPerUSD || !foreignPerUSD) return null;
+        return pkrPerUSD / foreignPerUSD; // PKR per 1 foreign unit
+      },
+    },
+    {
+      name: 'Fawaz CDN (daily)',
+      fn: async () => {
+        const code = foreignCode.toLowerCase();
+        const r = await http.get(
+          `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${code}.json`
+        );
+        return r.data?.[code]?.pkr;
+      },
+    },
+  ]);
 
-  console.log('⚠️ Using approximate dollar rate: 280 PKR/USD');
-  return 280;
-};
+  return toCache(cacheKey, value);
+}
 
-// Fetch REAL Riyal to PKR rate (SAR)
-export const fetchRiyalRatePKR = async () => {
-  try {
-    const response = await axios.get('https://api.exchangerate-api.com/v4/latest/SAR');
-    
-    if (response.data && response.data.rates && response.data.rates.PKR) {
-      const riyalRate = response.data.rates.PKR;
-      console.log(`✅ Live Riyal Rate: 1 SAR = ${riyalRate} PKR`);
-      return riyalRate;
-    }
-  } catch (error) {}
+export const fetchDollarRatePKR  = () => fetchPKRRate('USD');
+export const fetchRiyalRatePKR   = () => fetchPKRRate('SAR');
+export const fetchDirhamRatePKR  = () => fetchPKRRate('AED');
+export const fetchEurRatePKR     = () => fetchPKRRate('EUR');
+export const fetchGBPRatePKR     = () => fetchPKRRate('GBP');
 
-  try {
-    const response = await axios.get('https://open.er-api.com/v6/latest/SAR');
-    
-    if (response.data && response.data.rates && response.data.rates.PKR) {
-      const riyalRate = response.data.rates.PKR;
-      console.log(`✅ Live Riyal Rate: 1 SAR = ${riyalRate} PKR`);
-      return riyalRate;
-    }
-  } catch (error) {}
+// ─── Fetch everything at once ─────────────────────────────────────────────────
 
-  console.log('⚠️ Using approximate riyal rate: 74.5 PKR/SAR');
-  return 74.5;
-};
-
-// Fetch REAL Dirham to PKR rate (AED)
-export const fetchDirhamRatePKR = async () => {
-  try {
-    const response = await axios.get('https://api.exchangerate-api.com/v4/latest/AED');
-    
-    if (response.data && response.data.rates && response.data.rates.PKR) {
-      const dirhamRate = response.data.rates.PKR;
-      console.log(`✅ Live Dirham Rate: 1 AED = ${dirhamRate} PKR`);
-      return dirhamRate;
-    }
-  } catch (error) {}
-
-  try {
-    const response = await axios.get('https://open.er-api.com/v6/latest/AED');
-    
-    if (response.data && response.data.rates && response.data.rates.PKR) {
-      const dirhamRate = response.data.rates.PKR;
-      console.log(`✅ Live Dirham Rate: 1 AED = ${dirhamRate} PKR`);
-      return dirhamRate;
-    }
-  } catch (error) {}
-
-  console.log('⚠️ Using approximate dirham rate: 76.2 PKR/AED');
-  return 76.2;
-};
-
-// Fetch Gold and Silver together
-export const fetchRealTimePrices = async () => {
-  try {
-    const [goldPrice, dollarRate] = await Promise.all([
-      fetchGoldPriceUSD(),
-      fetchDollarRatePKR()
-    ]);
-    
-    return {
-      goldPriceUSD: goldPrice,
-      dollarRatePKR: dollarRate,
-      pricePerTolaPKR: calculatePricePerTola(goldPrice, dollarRate),
-      timestamp: new Date()
-    };
-  } catch (error) {
-    console.error('Error fetching real-time prices:', error);
-    throw error;
-  }
-};
-
-// Fetch ALL prices (Gold, Silver, Currencies)
 export const fetchAllPrices = async () => {
-  try {
-    console.log('🔄 Fetching live gold, silver, and currency rates...');
-    
-    const [goldPrice, silverPrice, dollarRate, riyalRate, dirhamRate] = await Promise.all([
-      fetchGoldPriceUSD(),
-      fetchSilverPriceUSD(),
-      fetchDollarRatePKR(),
-      fetchRiyalRatePKR(),
-      fetchDirhamRatePKR()
-    ]);
-    
-    const goldPerTola = calculatePricePerTola(goldPrice, dollarRate);
-    const silverPerTola = calculatePricePerTola(silverPrice, dollarRate);
-    
-    console.log('✅ All prices fetched successfully');
-    
-    return {
-      gold: {
-        priceUSD: goldPrice,
-        pricePerTolaPKR: goldPerTola,
-      },
-      silver: {
-        priceUSD: silverPrice,
-        pricePerTolaPKR: silverPerTola,
-      },
-      currencies: {
-        USD: { rate: dollarRate, name: 'US Dollar', code: 'USD' },
-        SAR: { rate: riyalRate, name: 'Saudi Riyal', code: 'SAR' },
-        AED: { rate: dirhamRate, name: 'UAE Dirham', code: 'AED' },
-      },
-      timestamp: new Date()
-    };
-  } catch (error) {
-    console.error('Error fetching all prices:', error);
-    throw error;
-  }
+  console.log('🔄 Fetching all live prices…');
+
+  // Run in parallel; if any single fetch throws, the whole call throws.
+  // The controller catches this and returns 503 so the frontend shows a real error.
+  const [goldUSD, silverUSD, dollarPKR, sarPKR, aedPKR, eurPKR, gbpPKR] = await Promise.all([
+    fetchGoldPriceUSD(),
+    fetchSilverPriceUSD(),
+    fetchDollarRatePKR(),
+    fetchRiyalRatePKR(),
+    fetchDirhamRatePKR(),
+    fetchEurRatePKR(),
+    fetchGBPRatePKR(),
+  ]);
+
+  const goldPerTolaPKR   = calculatePricePerTola(goldUSD, dollarPKR);
+  const silverPerTolaPKR = calculatePricePerTola(silverUSD, dollarPKR);
+
+  // 23.85K base = 24K base × (23.85 / 24)
+  const gold2385PerTolaPKR = Math.round((goldPerTolaPKR * (23.85 / 24)) * 100) / 100;
+
+  return {
+    gold: {
+      priceUSD:          goldUSD,           // USD / troy oz
+      pricePerTolaPKR:   goldPerTolaPKR,    // PKR / tola (24K base)
+      price2385PerTolaPKR: gold2385PerTolaPKR, // PKR / tola (23.85K base)
+    },
+    silver: {
+      priceUSD:        silverUSD,
+      pricePerTolaPKR: silverPerTolaPKR,
+    },
+    currencies: {
+      USD: { rate: dollarPKR, name: 'US Dollar',      symbol: '$',   code: 'USD' },
+      SAR: { rate: sarPKR,    name: 'Saudi Riyal',    symbol: '﷼',   code: 'SAR' },
+      AED: { rate: aedPKR,    name: 'UAE Dirham',     symbol: 'د.إ', code: 'AED' },
+      EUR: { rate: eurPKR,    name: 'Euro',           symbol: '€',   code: 'EUR' },
+      GBP: { rate: gbpPKR,    name: 'British Pound',  symbol: '£',   code: 'GBP' },
+    },
+    timestamp: new Date(),
+  };
 };

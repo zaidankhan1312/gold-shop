@@ -2,15 +2,15 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout/Layout';
-import Login from './pages/Login';
+import Login from './pages/auth/Login';
 import Dashboard from './pages/Super_Admin_Dashboard/Dashboard';
 import PriceManagement from './pages/Super_Admin_Dashboard/PriceManagement';
 import AdminManagement from './pages/Super_Admin_Dashboard/AdminManagement';
 import Analytics from './pages/Super_Admin_Dashboard/Analytics';
-import Orders from './pages/Orders';
-import Customers from './pages/Customers';
-import Media from './pages/Media';
-import Notifications from './pages/Notifications';
+import Orders from './pages/Super_Admin_Dashboard/Orders';
+import Customers from './pages/Super_Admin_Dashboard/Customers';
+import Media from './pages/Super_Admin_Dashboard/Media';
+import Notifications from './pages/Super_Admin_Dashboard/Notifications';
 import NotFound from './pages/NotFound';
 
 function App() {

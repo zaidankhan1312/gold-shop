@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
-import Input from '../components/ui/Input';
-import Button from '../components/ui/Button';
+import { useAuth } from '../../contexts/AuthContext';
+import Input from '../../components/ui/Input';
+import Button from '../../components/ui/Button';
 import { HiOutlineLockClosed, HiOutlineMail } from 'react-icons/hi';
 
 export default function Login() {

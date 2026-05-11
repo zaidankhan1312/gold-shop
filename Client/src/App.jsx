@@ -12,6 +12,7 @@ import Customers from './pages/Super_Admin_Dashboard/Customers';
 import Media from './pages/Super_Admin_Dashboard/Media';
 import Notifications from './pages/Super_Admin_Dashboard/Notifications';
 import NotFound from './pages/NotFound';
+import Profile from './pages/Super_Admin_Dashboard/Profile';
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
               <Route path="customers" element={<Customers />} />
               <Route path="media" element={<Media />} />
               <Route path="notifications" element={<Notifications />} />
+              <Route path="profile" element={<Profile/>} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Route>

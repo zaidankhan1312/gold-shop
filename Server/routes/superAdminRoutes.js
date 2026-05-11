@@ -27,6 +27,10 @@ import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  updateProfile,updateOrderStatus,
+  updateCustomerStatus,
+  
+  
 } from '../controllers/superAdminController.js';
 
 const router = express.Router();
@@ -55,6 +59,8 @@ router.get('/analytics', getAnalytics);
 // All orders & customers (system-wide view)
 router.get('/orders', getAllOrders);
 router.get('/customers', getAllCustomers);
+router.patch('/orders/:id/status',    updateOrderStatus);
+router.patch('/customers/:id/status', updateCustomerStatus);
 
 // Media
 router.post('/pictures', uploadLimiter, upload.single('image'), uploadPicture);
@@ -65,5 +71,8 @@ router.delete('/pictures/:id', deletePicture);
 router.get('/notifications', getNotifications);
 router.put('/notifications/:id/read', markNotificationRead);
 router.put('/notifications/read-all', markAllNotificationsRead);
+
+// Profile
+router.put('/profile', updateProfile);
 
 export default router;

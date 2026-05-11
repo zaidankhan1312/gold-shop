@@ -570,3 +570,181 @@ export const markAllNotificationsRead = async (req, res) => {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
+
+// ── SA PROFILE ────────────────────────────────────────────────────────────────
+export const updateProfile = async (req, res) => {
+  try {
+    const { name, address } = req.body;
+    const sa = await SuperAdmin.findById(req.user.id);
+    if (!sa) return res.status(404).json({ message: 'Super admin not found' });
+
+    if (name    !== undefined) sa.name    = name.trim();
+    if (address !== undefined) sa.address = address.trim();
+    await sa.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: {
+        id:      sa._id,
+        name:    sa.name,
+        email:   sa.email,
+        address: sa.address ?? null,
+        role:    'super_admin',
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+
+// ── SA ORDER STATUS MANAGEMENT ────────────────────────────────────────────────
+export const updateOrderStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const validStatuses = ['pending', 'approved', 'rejected', 'completed'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
+    }
+
+    // Don't populate - get raw document
+    const order = await Order.findById(req.params.id).lean(); // Use lean() to get plain object
+    
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+
+    const prevStatus = order.status;
+    
+    // IMPORTANT: Check if status is actually changing
+    if (prevStatus === status) {
+      return res.status(400).json({ message: `Order is already ${status}` });
+    }
+    
+    // Create update object instead of modifying and saving the document
+    const updateData = {
+      status: status
+    };
+    
+    if (status === 'approved' && prevStatus !== 'approved') {
+      updateData.approvedBy = req.user.id;
+      updateData.approvedAt = new Date();
+    }
+    
+    if (status === 'completed' && prevStatus !== 'completed') {
+      updateData.finalizedAmount = order.finalizedAmount || order.totalAmount;
+      updateData.paymentStatus = 'paid';
+      updateData.paymentTime = new Date();
+      updateData.priceLocked = true;
+      updateData.lockedAt = new Date();
+      
+      // Update admin stats
+      if (order.adminId) {
+        const admin = await Admin.findById(order.adminId);
+        if (admin) {
+          const orderType = order.orderType ? order.orderType.toLowerCase() : '';
+          
+          if (orderType === 'sell') { 
+            admin.totalSales = (admin.totalSales || 0) + (order.finalizedAmount || order.totalAmount);
+            admin.salesCount = (admin.salesCount || 0) + 1;
+          } 
+          else if (orderType === 'buy') { 
+            admin.totalPurchases = (admin.totalPurchases || 0) + (order.finalizedAmount || order.totalAmount);
+            admin.purchasesCount = (admin.purchasesCount || 0) + 1;
+          }
+          
+          await admin.save();
+        }
+      }
+      
+      // Update customer stats
+      if (order.customerId) {
+        await Customer.findByIdAndUpdate(order.customerId, {
+          $inc: { 
+            totalOrders: 1, 
+            totalSpent: order.finalizedAmount || order.totalAmount 
+          },
+        });
+      }
+    }
+    
+    if (status === 'rejected') {
+      updateData.rejectionReason = req.body.rejectionReason || 'Updated by Super Admin';
+    }
+    
+    // Use findByIdAndUpdate to avoid validation issues with populated fields
+    const updatedOrder = await Order.findByIdAndUpdate(
+      req.params.id,
+      updateData,
+      { new: true, runValidators: false } // Disable validators to avoid required field validation
+    ).populate('customerId', 'name email phoneNumber')
+     .populate('adminId', 'shopName phoneNumber');
+    
+    if (!updatedOrder) {
+      return res.status(404).json({ message: 'Order not found' });
+    }
+
+    // Send notification only if customer exists
+    if (order.customerId) {
+      await Notification.create({
+        userId: order.customerId,
+        userModel: 'Customer',
+        title: `Order ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+        message: `Your order status has been updated to ${status} by the system.`,
+        type: 'order',
+        data: { orderId: order._id },
+      });
+    }
+
+    res.status(200).json({ 
+      success: true, 
+      message: `Order status updated to ${status}`, 
+      order: updatedOrder 
+    });
+  } catch (error) {
+    console.error('updateOrderStatus error:', error);
+    res.status(500).json({ 
+      message: 'Server error', 
+      error: error.message 
+    });
+  }
+};
+// ── SA CUSTOMER STATUS MANAGEMENT ─────────────────────────────────────────────
+export const updateCustomerStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const validStatuses = ['pending', 'approved', 'rejected'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
+    }
+
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) return res.status(404).json({ message: 'Customer not found' });
+
+    customer.status = status;
+    if (status === 'approved') {
+      customer.isActive  = true;
+      customer.approvedBy = req.user.id;
+      customer.approvedAt = new Date();
+    }
+    if (status === 'rejected' || status === 'pending') {
+      customer.isActive = false;
+    }
+    await customer.save();
+
+    await Notification.create({
+      userId:    customer._id,
+      userModel: 'Customer',
+      title:     'Account Status Updated',
+      message:   `Your account status has been updated to ${status}.`,
+      type:      'customer_approval',
+      data:      { customerId: customer._id },
+    });
+
+    res.status(200).json({ success: true, message: `Customer status updated to ${status}`, customer });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};

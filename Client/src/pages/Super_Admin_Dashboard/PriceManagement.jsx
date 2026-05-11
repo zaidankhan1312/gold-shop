@@ -137,7 +137,7 @@ function DiffField({ label, value, onChange, livePrice, error }) {
   const isNonZero = value !== "" && numVal !== 0;
 
   return (
-    <div className="flex flex-col gap-2 flex-1 min-w-[240px] max-w-xs">
+    <div className="flex flex-col gap-2 flex-1 min-w-60 max-w-xs">
       <label className="text-xs font-bold uppercase tracking-widest text-gray-500">{label}</label>
       <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors
         ${error ? "border-red-400" : isNonZero ? "border-gold-400" : "border-gray-200 focus-within:border-gold-400"}`}>

@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { HiOutlineHome, HiOutlineCurrencyDollar, HiOutlineUsers, HiOutlineChartBar, HiOutlineShoppingCart, HiOutlinePhotograph, HiOutlineBell } from 'react-icons/hi';
+import { HiOutlineHome, HiOutlineCurrencyDollar, HiOutlineUsers, HiOutlineChartBar, HiOutlineShoppingCart, HiOutlinePhotograph, HiOutlineBell, HiOutlineUser } from 'react-icons/hi';
 
 const navItems = [
   { to: '/', icon: HiOutlineHome, label: 'Dashboard' },
@@ -10,6 +10,7 @@ const navItems = [
   { to: '/customers', icon: HiOutlineUsers, label: 'Customers' },
   { to: '/media', icon: HiOutlinePhotograph, label: 'Media' },
   { to: '/notifications', icon: HiOutlineBell, label: 'Notifications' },
+  { to: '/profile', icon: HiOutlineUser, label: 'Profile' },
 ];
 
 export default function Sidebar() {

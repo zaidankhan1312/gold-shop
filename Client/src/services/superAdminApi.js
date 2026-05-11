@@ -30,10 +30,11 @@ export const toggleAdminStatus = (id) =>
 export const getAnalytics = () => api.get('/super-admin/analytics');
 
 // ─── Orders & Customers ──────────────────────────
-export const getOrders = (params) =>
+export const getAllOrders = (params) =>
   api.get('/super-admin/orders', { params });
 export const getCustomers = (params) =>
   api.get('/super-admin/customers', { params });
+
 
 // ─── Media (Pictures) ────────────────────────────
 export const uploadPicture = (formData) =>
@@ -50,3 +51,9 @@ export const markNotificationRead = (id) =>
   api.put(`/super-admin/notifications/${id}/read`);
 export const markAllNotificationsRead = () =>
   api.put('/super-admin/notifications/read-all');
+
+// ─── Profile ─────────────────────────────────────────────────────────────────
+export const updateSAProfile = (data) => api.put('/super-admin/profile', data);
+
+export const updateOrderStatus    = (id, data) => api.patch(`/super-admin/orders/${id}/status`,    data);
+export const updateCustomerStatus = (id, data) => api.patch(`/super-admin/customers/${id}/status`, data);

@@ -2,15 +2,15 @@ import { NavLink } from 'react-router-dom';
 import { HiOutlineHome, HiOutlineCurrencyDollar, HiOutlineUsers, HiOutlineChartBar, HiOutlineShoppingCart, HiOutlinePhotograph, HiOutlineBell, HiOutlineUser } from 'react-icons/hi';
 
 const navItems = [
-  { to: '/', icon: HiOutlineHome, label: 'Dashboard' },
-  { to: '/prices', icon: HiOutlineCurrencyDollar, label: 'Prices' },
-  { to: '/admins', icon: HiOutlineUsers, label: 'Admins' },
-  { to: '/analytics', icon: HiOutlineChartBar, label: 'Analytics' },
-  { to: '/orders', icon: HiOutlineShoppingCart, label: 'Orders' },
-  { to: '/customers', icon: HiOutlineUsers, label: 'Customers' },
-  { to: '/media', icon: HiOutlinePhotograph, label: 'Media' },
-  { to: '/notifications', icon: HiOutlineBell, label: 'Notifications' },
-  { to: '/profile', icon: HiOutlineUser, label: 'Profile' },
+  { to: '/super-admin', icon: HiOutlineHome, label: 'Dashboard' },
+  { to: '/super-admin/prices', icon: HiOutlineCurrencyDollar, label: 'Prices' },
+  { to: '/super-admin/admins', icon: HiOutlineUsers, label: 'Admins' },
+  { to: '/super-admin/analytics', icon: HiOutlineChartBar, label: 'Analytics' },
+  { to: '/super-admin/orders', icon: HiOutlineShoppingCart, label: 'Orders' },
+  { to: '/super-admin/customers', icon: HiOutlineUsers, label: 'Customers' },
+  { to: '/super-admin/media', icon: HiOutlinePhotograph, label: 'Media' },
+  { to: '/super-admin/notifications', icon: HiOutlineBell, label: 'Notifications' },
+  { to: '/super-admin/profile', icon: HiOutlineUser, label: 'Profile' },
 ];
 
 export default function Sidebar() {

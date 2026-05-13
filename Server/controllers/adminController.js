@@ -635,3 +635,114 @@ export const getWhatsAppLink = async (req, res) => {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
+// ── DELETE ORDER ─────────────────────────────────────────
+export const deleteOrder = async (req, res) => {
+  try {
+    const orderId = req.params.id;
+    const adminId = req.user.id;
+    
+    console.log(`Attempting to delete order: ${orderId} by admin: ${adminId}`);
+    
+    // Find order and ensure it belongs to this admin
+    const order = await Order.findOne({ _id: orderId, adminId: adminId });
+    
+    if (!order) {
+      return res.status(404).json({ message: 'Order not found or you do not have permission to delete it' });
+    }
+    
+    // Optional: Prevent deleting completed orders
+    if (order.status === 'completed') {
+      return res.status(400).json({ message: 'Cannot delete completed orders' });
+    }
+    
+    // Delete the order
+    await Order.deleteOne({ _id: orderId });
+    
+    console.log(`Order ${orderId} deleted successfully`);
+    
+    res.status(200).json({
+      success: true,
+      message: 'Order deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error in deleteOrder:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── DELETE CUSTOMER ─────────────────────────────────────────
+export const deleteCustomer = async (req, res) => {
+  try {
+    const customerId = req.params.id;
+    const adminId = req.user.id;
+    
+    console.log(`Attempting to delete customer: ${customerId} by admin: ${adminId}`);
+    
+    // Find customer and ensure they belong to this admin
+    const customer = await Customer.findOne({ _id: customerId, primaryAdminId: adminId });
+    
+    if (!customer) {
+      return res.status(404).json({ message: 'Customer not found or you do not have permission to delete them' });
+    }
+    
+    // Check if customer has any orders
+    const orderCount = await Order.countDocuments({ customerId: customerId });
+    
+    if (orderCount > 0) {
+      return res.status(400).json({ 
+        message: `Cannot delete customer because they have ${orderCount} order(s). Delete the orders first.` 
+      });
+    }
+    
+    // Delete the customer
+    await Customer.deleteOne({ _id: customerId });
+    
+    console.log(`Customer ${customerId} deleted successfully`);
+    
+    res.status(200).json({
+      success: true,
+      message: 'Customer deleted successfully'
+    });
+  } catch (error) {
+    console.error('Error in deleteCustomer:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+
+
+// ── UPDATE PICTURE ────────────────────────────────────
+export const updatePicture = async (req, res) => {
+  try {
+    const pictureId = req.params.id;
+    const { title, description, type, weight, price, showOnHomePage, showToAdmins } = req.body;
+    
+    // Find picture and ensure it belongs to this admin
+    const picture = await Picture.findOne({ _id: pictureId, uploadedBy: req.user.id, uploaderModel: 'Admin' });
+    
+    if (!picture) {
+      return res.status(404).json({ message: 'Picture not found or you do not have permission to edit it' });
+    }
+    
+    // Update fields
+    if (title !== undefined) picture.title = title || null;
+    if (description !== undefined) picture.description = description || null;
+    if (type !== undefined) picture.type = type;
+    if (weight !== undefined) picture.weight = weight ? Number(weight) : null;
+    if (price !== undefined) picture.price = price ? Number(price) : null;
+    if (showOnHomePage !== undefined) picture.showOnHomePage = showOnHomePage;
+    if (showToAdmins !== undefined) picture.showToAdmins = showToAdmins;
+    
+    await picture.save();
+    
+    res.status(200).json({
+      success: true,
+      message: 'Picture updated successfully',
+      picture
+    });
+  } catch (error) {
+    console.error('Error in updatePicture:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};

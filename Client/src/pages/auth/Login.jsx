@@ -1,3 +1,4 @@
+// frontend/src/pages/auth/Login.jsx
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -18,8 +19,17 @@ export default function Login() {
     setError('');
     setLoadingBtn(true);
     try {
-      await login(email, password);
-      navigate('/');
+      const userData = await login(email, password);
+      // Redirect based on role
+      if (userData.role === 'super_admin') {
+        navigate('/super-admin');
+      } else if (userData.role === 'admin') {
+        navigate('/admin');
+      } else if (userData.role === 'customer') {
+        navigate('/customer');
+      } else {
+        navigate('/');
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
     } finally {
@@ -28,11 +38,11 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-luxury-dark via-luxury-darker to-luxury-soft">
+    <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-gray-900 via-gray-800 to-gray-900">
       <div className="w-full max-w-md bg-white/10 backdrop-blur-lg rounded-2xl shadow-2xl p-8 border border-white/20">
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gold-400">GoldChain</h1>
-          <p className="text-gray-300 mt-2">Super Admin Portal</p>
+          <h1 className="text-4xl font-bold text-amber-400">GoldChain</h1>
+          <p className="text-gray-300 mt-2">Sign in to your account</p>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
@@ -58,7 +68,7 @@ export default function Login() {
             />
           </div>
           {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-          <Button disabled={loadingBtn} className="w-full py-3 bg-gold-500 hover:bg-gold-600 text-white font-bold">
+          <Button disabled={loadingBtn} className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold">
             {loadingBtn ? 'Signing In...' : 'Sign In'}
           </Button>
         </form>

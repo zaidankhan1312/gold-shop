@@ -29,6 +29,9 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   getWhatsAppLink,
+  deleteOrder,
+  deleteCustomer,
+  updatePicture
 } from '../controllers/adminController.js';
 
 const router = express.Router();
@@ -50,6 +53,7 @@ router.put('/customers/:id/approve', approveCustomer);
 router.put('/customers/:id/reject', rejectCustomer);
 router.put('/customers/:id/trust', trustCustomer);
 router.put('/customers/:id/flag', flagCustomer);
+router.delete('/customers/:id', deleteCustomer);
 
 // Order management
 router.get('/orders', getOrders);
@@ -57,12 +61,14 @@ router.put('/orders/:id/approve', approveOrder);
 router.put('/orders/:id/reject', rejectOrder);
 router.put('/orders/:id/complete', completeOrder);
 router.get('/orders/:id/receipt', getOrderReceipt);
+router.delete('/orders/:id', deleteOrder);
 
 // Media
 router.post('/pictures', uploadLimiter, upload.single('image'), uploadPicture);
 router.get('/pictures', getPictures);
 router.get('/pictures/shared', getSharedPictures);
 router.delete('/pictures/:id', deletePicture);
+router.put('/pictures/:id', updatePicture); 
 
 // Analytics
 router.get('/analytics', getAnalytics);

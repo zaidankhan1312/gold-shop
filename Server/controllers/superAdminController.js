@@ -30,6 +30,7 @@ export const getDashboard = async (req, res) => {
       Currency.find(),
       Admin.find().select('-password'),
     ]);
+    console.log('SA DASHBOARD currencies:', JSON.stringify(livePrices.currencies, null, 2));
 
     const currencyMap = {};
     currencies.forEach(c => { currencyMap[c.currency] = c; });

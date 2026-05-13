@@ -34,6 +34,8 @@ export const getDashboard = async (req, res) => {
       Currency.find(),
     ]);
 
+    console.log('ADMIN DASHBOARD currencies:', JSON.stringify(livePrices.currencies, null, 2));
+
     const currencyMap = {};
     currencies.forEach(c => { currencyMap[c.currency] = c; });
 
@@ -64,13 +66,21 @@ export const getDashboard = async (req, res) => {
           basePricePerTola: livePrices.silver.pricePerTolaPKR,
           myPrice: applyPriceDifference(livePrices.silver.pricePerTolaPKR, admin.diff_silver),
         },
-        currencies: Object.fromEntries(
-          Object.entries(livePrices.currencies).map(([code, data]) => {
-            const dbC = currencyMap[code];
-            const diff = (admin.currencyDiff?.[code] || 0) + (dbC?.difference || 0);
-            return [code, { ...data, adjustedRate: data.rate + diff, adminDiff: admin.currencyDiff?.[code] || 0, saDiff: dbC?.difference || 0 }];
-          })
-        ),
+      currencies: Object.fromEntries(
+  Object.entries(livePrices.currencies).map(([code, data]) => {
+    const dbC = currencyMap[code];
+    const adminDiff = admin.currencyDiff?.[code] || 0;
+    const saDiff = dbC?.difference || 0;
+    const diff = adminDiff + saDiff;
+    return [code, {
+      ...data,
+      liveRate: data.rate,          // ← pure live rate, untouched
+      adjustedRate: data.rate + diff,
+      adminDiff,
+      saDiff,
+    }];
+  })
+),
         lastUpdated: livePrices.timestamp,
       },
       shopInfo: {

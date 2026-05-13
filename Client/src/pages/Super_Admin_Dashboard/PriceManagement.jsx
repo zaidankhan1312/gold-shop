@@ -1,3 +1,4 @@
+// pages/super-admin/price-management.jsx
 import { useState, useEffect, useCallback } from "react";
 import * as saAPI from "../../services/superAdminApi";
 
@@ -354,13 +355,13 @@ export default function PriceManagement() {
   const adjPrice_silver = silverPKR    != null ? silverPKR    + adj_diff_silver : null;
 
   // Currency rows
-  const currencyRows = Object.entries(CURRENCY_META).map(([code, meta]) => {
-    const saved    = adjusted?.currencies?.[code];
-    const liveRate = saved?.liveRatePKR ?? live?.currencies?.[code]?.rate ?? null;
-    const difference = saved?.difference ?? 0;
-    const adjRate  = saved?.adjustedRate ?? (liveRate != null ? liveRate + difference : null);
-    return { code, meta, liveRate, difference, adjRate };
-  });
+ const currencyRows = Object.entries(CURRENCY_META).map(([code, meta]) => {
+  const saved      = adjusted?.currencies?.[code];
+  const liveRate   = live?.currencies?.[code]?.rate ?? null; // ← ALWAYS use live, never DB
+  const difference = saved?.difference ?? 0;
+  const adjRate    = liveRate != null ? liveRate + difference : null;
+  return { code, meta, liveRate, difference, adjRate };
+});
 
   const lastUpdated = live?.timestamp
     ? new Date(live.timestamp).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" })
@@ -421,26 +422,83 @@ export default function PriceManagement() {
       </section>
 
       {/* ── 2. Gold in all currencies ── */}
-      {goldPKR_24k != null && currencyRows.some((r) => r.adjRate != null) && (
-        <section>
-          <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">Gold 24K in All Currencies (per tola)</p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {currencyRows.map(({ code, meta, adjRate }) => {
-              if (adjRate == null) return null;
-              const inForeign = goldPKR_24k / adjRate;
-              return (
-                <div key={code} className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
-                  <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
-                  <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
-                  <p className="text-xs text-gray-400 mt-0.5">per tola</p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+   {(goldPKR_24k != null || silverPKR != null) && (
+  <section>
 
+    {/* Gold 24K */}
+    {goldPKR_24k != null && (
+      <>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          Gold 24K in All Currencies (per tola)
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+          {Object.entries(CURRENCY_META).map(([code, meta]) => {
+            const liveRate = live?.currencies?.[code]?.rate;
+            if (liveRate == null) return null;
+            const inForeign = goldPKR_24k / liveRate;
+            return (
+              <div key={code} className="bg-white border border-yellow-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
+                <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    )}
+
+    {/* Gold 23.85K */}
+    {goldPKR_2385k != null && (
+      <>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          Gold 23.85K in All Currencies (per tola)
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+          {Object.entries(CURRENCY_META).map(([code, meta]) => {
+            const liveRate = live?.currencies?.[code]?.rate;
+            if (liveRate == null) return null;
+            const inForeign = goldPKR_2385k / liveRate;
+            return (
+              <div key={code} className="bg-white border border-amber-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
+                <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    )}
+
+    {/* Silver 999 */}
+    {silverPKR != null && (
+      <>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          Silver 999 in All Currencies (per tola)
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {Object.entries(CURRENCY_META).map(([code, meta]) => {
+            const liveRate = live?.currencies?.[code]?.rate;
+            if (liveRate == null) return null;
+            const inForeign = silverPKR / liveRate;
+            return (
+              <div key={code} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
+                <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    )}
+
+  </section>
+)}
       {/* ── 3. Your current saved shop prices ── */}
       {(adjPrice_24k != null || adjPrice_2385k != null || adjPrice_silver != null) && (
         <section>

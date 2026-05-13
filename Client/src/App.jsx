@@ -8,8 +8,8 @@ import {
 import { AuthProvider } from "./contexts/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 
-import Layout from "./components/Layout/Layout";
-import AdminLayout from "./components/Layout/AdminLayout";
+import Layout from "./components/Layout/super_admin/Layout";
+import AdminLayout from "./components/Layout/admin/AdminLayout";
 
 import Login from "./pages/auth/Login";
 import ForgotPassword from "./pages/auth/ForgotPassword";

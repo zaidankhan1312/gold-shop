@@ -79,7 +79,7 @@ function PriceCard({ label, myPrice, basePrice, diff, usdOz, from, to, border, i
         <div className="flex items-start justify-between mb-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-gray-500">{label}</p>
-            {usdOz != null && <p className="text-xs text-gray-400 mt-0.5">{fmtUSD(usdOz)}/oz</p>}
+            {usdOz != null && <p className="text-xs text-gray-400 mt-0.5">{fmtUSD(usdOz)}/oz live</p>}
           </div>
           <div className={`w-9 h-9 rounded-xl bg-white/60 backdrop-blur flex items-center justify-center ${iconColor}`}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="w-5 h-5">
@@ -92,7 +92,7 @@ function PriceCard({ label, myPrice, basePrice, diff, usdOz, from, to, border, i
         <p className="text-3xl font-black text-gray-900 leading-none">
           PKR <AnimNum value={myPrice} />
         </p>
-        <p className="text-xs text-gray-400 mt-1">per tola</p>
+        <p className="text-xs text-gray-400 mt-1">per tola (11.664 g)</p>
         <div className="pt-4 mt-4 border-t border-black/5 flex items-center justify-between flex-wrap gap-2">
           <div>
             <p className="text-xs text-gray-400">Live base</p>

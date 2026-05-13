@@ -26,6 +26,26 @@ const CURRENCY_META = {
   GBP: { name: 'British Pound', symbol: '£', flag: '🇬🇧' },
 };
 
+// ─── Icons ────────────────────────────────────────────────
+const IconGold = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+    <circle cx="12" cy="12" r="9" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 7v10M9.5 9.5 12 7l2.5 2.5M9.5 14.5 12 17l2.5-2.5" />
+  </svg>
+);
+
+const IconSilver = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0-8 4m8-4v10l-8 4m0-10L4 7m8 10V7" />
+  </svg>
+);
+
+const IconInfo = () => (
+  <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+  </svg>
+);
+
 // ─── Toast ────────────────────────────────────────────────
 function Toast({ msg, type, onClose }) {
   useEffect(() => {
@@ -56,13 +76,28 @@ function Spinner() {
 }
 
 // ─── Live price card ──────────────────────────────────────
-function PriceCard({ label, pkrTola, usdOz, from, to, border }) {
+function PriceCard({ label, pkrTola, usdOz, subLabel, icon, colorClass, borderClass, bgClass }) {
   return (
-    <div className={`rounded-2xl border ${border} bg-gradient-to-br ${from} ${to} p-5 shadow-sm`}>
-      <p className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-3">{label}</p>
-      <p className="text-2xl font-bold text-gray-900">{pkrTola != null ? `PKR ${fmt(pkrTola)}` : '—'}</p>
-      <p className="text-xs text-gray-400 mt-0.5">per tola (11.664 g)</p>
-      <p className="text-sm font-semibold text-gray-600 mt-2">{usdOz != null ? `$${fmt(usdOz, 2)}/oz` : '—'}</p>
+    <div className={`rounded-2xl border ${borderClass} ${bgClass} p-5 flex flex-col gap-3 shadow-sm hover:shadow-md transition-shadow`}>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-500">{label}</p>
+        <div className={`w-8 h-8 rounded-xl flex items-center justify-center bg-white/60 ${colorClass}`}>{icon}</div>
+      </div>
+      <div>
+        <p className="text-xs text-gray-500 font-medium mb-0.5">PKR per tola</p>
+        <p className="text-2xl font-bold text-gray-900 leading-tight">
+          {pkrTola != null ? `PKR ${fmt(pkrTola)}` : "—"}
+        </p>
+        <p className="text-xs text-gray-400 mt-0.5">1 tola = 11.664 g</p>
+      </div>
+      <div className="border-t border-white/70 pt-3">
+        <p className="text-xs text-gray-500 font-medium mb-0.5">USD per troy oz</p>
+        <p className="text-lg font-bold text-gray-700">{usdOz != null ? `$${fmt(usdOz, 2)}` : "—"}</p>
+        <p className="text-xs text-gray-400 mt-0.5">1 troy oz = 31.103 g</p>
+      </div>
+      {subLabel && (
+        <span className="self-start text-xs font-semibold text-gray-500 bg-white/70 px-2.5 py-1 rounded-lg">{subLabel}</span>
+      )}
     </div>
   );
 }
@@ -298,11 +333,118 @@ export default function AdminPrices() {
       <section>
         <p className="text-xs font-bold uppercase tracking-[0.18em] text-gray-400 mb-3">Live Market Prices</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          <PriceCard label="Gold 24 Karat"    pkrTola={goldBase24}   usdOz={gold?.priceUSD}   from="from-yellow-50"  to="to-amber-50"  border="border-yellow-200" />
-          <PriceCard label="Gold 23.85 Karat" pkrTola={goldBase2385} usdOz={gold?.priceUSD != null ? gold.priceUSD * (23.85/24) : null} from="from-amber-50" to="to-orange-50" border="border-amber-200" />
-          <PriceCard label="Silver 999"       pkrTola={silverBase}   usdOz={silver?.priceUSD} from="from-slate-50"  to="to-gray-100"  border="border-slate-200" />
-        </div>
+  <PriceCard
+    label="Gold 24 Karat"
+    pkrTola={goldBase24}
+    usdOz={gold?.priceUSD}
+    subLabel="Pure 24K"
+    icon={<IconGold />}
+    colorClass="text-yellow-600"
+    borderClass="border-yellow-200"
+    bgClass="bg-gradient-to-br from-yellow-50 to-amber-50"
+  />
+  <PriceCard
+    label="Gold 23.85 Karat"
+    pkrTola={goldBase2385}
+    usdOz={gold?.priceUSD != null ? gold.priceUSD * (23.85/24) : null}
+    subLabel="Hallmark 23.85K"
+    icon={<IconGold />}
+    colorClass="text-amber-600"
+    borderClass="border-amber-200"
+    bgClass="bg-gradient-to-br from-amber-50 to-orange-50"
+  />
+  <PriceCard
+    label="Silver 999"
+    pkrTola={silverBase}
+    usdOz={silver?.priceUSD}
+    subLabel="Fine Silver"
+    icon={<IconSilver />}
+    colorClass="text-slate-500"
+    borderClass="border-slate-200"
+    bgClass="bg-gradient-to-br from-slate-50 to-gray-100"
+  />
+</div>
       </section>
+
+      {/* ── Gold in all currencies ── */}
+     {(goldBase24 != null || silverBase != null) && (
+  <section>
+
+    {/* Gold 24K */}
+    {goldBase24 != null && (
+      <>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          Gold 24K in All Currencies (per tola)
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+          {Object.entries(CURRENCY_META).map(([code, meta]) => {
+            const liveRate = currencies[code]?.rate;
+            if (liveRate == null) return null;
+            const inForeign = goldBase24 / liveRate;
+            return (
+              <div key={code} className="bg-white border border-yellow-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
+                <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    )}
+
+    {/* Gold 23.85K */}
+    {goldBase2385 != null && (
+      <>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          Gold 23.85K in All Currencies (per tola)
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+          {Object.entries(CURRENCY_META).map(([code, meta]) => {
+            const liveRate = currencies[code]?.rate;
+            if (liveRate == null) return null;
+            const inForeign = goldBase2385 / liveRate;
+            return (
+              <div key={code} className="bg-white border border-amber-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
+                <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    )}
+
+    {/* Silver 999 */}
+    {silverBase != null && (
+      <>
+        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          Silver 999 in All Currencies (per tola)
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {Object.entries(CURRENCY_META).map(([code, meta]) => {
+            const liveRate = currencies[code]?.rate;
+            if (liveRate == null) return null;
+            const inForeign = silverBase / liveRate;
+            return (
+              <div key={code} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center">
+                <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                <p className="text-lg font-bold text-gray-900 mt-1.5">{meta.symbol}{fmt(inForeign, 2)}</p>
+                <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    )}
+
+  </section>
+)}
+
 
       {/* ── 2. Current saved shop prices ── */}
       {(gold?.myPrice_24k != null || gold?.myPrice_2385k != null || silver?.myPrice != null) && (
@@ -340,8 +482,12 @@ export default function AdminPrices() {
           </div>
           <div>
             <h2 className="text-base font-bold text-gray-900">Set Gold Price Markup</h2>
-            <p className="text-sm text-gray-500 mt-0.5">Your profit per tola above/below live rate. Leave blank or enter 0 for no markup.</p>
+            <p className="text-sm text-gray-500 mt-0.5">Enter your profit per tola above/below live market rate. Leave blank or enter 0 for no markup.</p>
           </div>
+        </div>
+         <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-xs text-blue-700 font-medium">
+          <IconInfo />
+          Saving notifies all active shop admins with the new price.
         </div>
         <form onSubmit={handleGoldSave}>
           <div className="flex flex-wrap gap-6">
@@ -386,6 +532,10 @@ export default function AdminPrices() {
             <p className="text-sm text-gray-500 mt-0.5">Your profit per tola above/below live silver rate.</p>
           </div>
         </div>
+        <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6 text-xs text-blue-700 font-medium">
+          <IconInfo />
+          Saving notifies all active shop admins with the new price.
+        </div>
         <form onSubmit={handleSilverSave}>
           <div className="flex flex-wrap gap-6">
             <DiffField
@@ -410,6 +560,7 @@ export default function AdminPrices() {
       </section>
 
       {/* ── 5. Currency Differences ── */}
+   {/* ── 5. Currency Differences ── */}
       <section className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="p-6 border-b border-gray-100">
           <div className="flex items-start gap-3">
@@ -419,8 +570,8 @@ export default function AdminPrices() {
               </svg>
             </div>
             <div>
-              <h2 className="text-base font-bold text-gray-900">Currency Rate Adjustments</h2>
-              <p className="text-sm text-gray-500 mt-0.5">Add your own difference on top of the super-admin currency rate.</p>
+              <h2 className="text-base font-bold text-gray-900">Currency Exchange Rates</h2>
+              <p className="text-sm text-gray-500 mt-0.5">Live interbank rates · Add your difference to set the rate shown in your shop.</p>
             </div>
           </div>
         </div>
@@ -430,25 +581,24 @@ export default function AdminPrices() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50">
               <tr>
-                {['Currency', 'Live + SA Rate (PKR)', 'Your Difference', 'Final Rate (PKR)', 'Gold 24K / tola', 'Action'].map((h) => (
+                {['Currency', 'Live Rate (PKR)', 'Your Difference', 'Your Rate (PKR)', 'Gold 24K / tola', 'Action'].map((h) => (
                   <th key={h} className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {Object.entries(CURRENCY_META).map(([code, meta]) => {
-                const currInfo = currencies[code];
-                const liveRate = currInfo?.adjustedRate ?? currInfo?.rate ?? null; // this already has SA diff
-                const inputVal = currencyForm[code] ?? '';
-                const numInput = parseFloat(inputVal) || 0;
+                const liveRate  = currencies[code]?.rate;
+                const inputVal  = currencyForm[code] ?? '';
+                const numInput  = parseFloat(inputVal) || 0;
                 const previewRate = liveRate != null ? liveRate + numInput : null;
-                const goldInCurr = gold?.myPrice_24k != null && previewRate ? gold.myPrice_24k / previewRate : null;
+                const goldInCurr  = goldBase24 != null && previewRate ? goldBase24 / previewRate : null;
 
                 return (
                   <tr key={code} className="hover:bg-gray-50/70 transition-colors">
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <span className="text-2xl">{meta.flag}</span>
+                        <span className="text-2xl leading-none">{meta.flag}</span>
                         <div>
                           <p className="font-bold text-gray-900">{code}</p>
                           <p className="text-xs text-gray-400">{meta.name}</p>
@@ -457,7 +607,7 @@ export default function AdminPrices() {
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-mono font-semibold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : '—'}</p>
-                      <p className="text-xs text-gray-400">incl. SA adjustment</p>
+                      <p className="text-xs text-gray-400">1 {code} = PKR</p>
                     </td>
                     <td className="px-5 py-4">
                       <div className="flex flex-col gap-1">
@@ -492,6 +642,7 @@ export default function AdminPrices() {
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-semibold text-gray-800">{goldInCurr != null ? `${meta.symbol}${fmt(goldInCurr, 2)}` : '—'}</p>
+                      <p className="text-xs text-gray-400">at your rate</p>
                     </td>
                     <td className="px-5 py-4">
                       <button
@@ -499,7 +650,7 @@ export default function AdminPrices() {
                         disabled={currencySaving[code]}
                         className="px-5 py-2 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition"
                       >
-                        {currencySaving[code] ? 'Saving…' : 'Save'}
+                        {currencySaving[code] ? 'Saving…' : 'update'}
                       </button>
                     </td>
                   </tr>

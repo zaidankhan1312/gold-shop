@@ -23,6 +23,9 @@ const superAdminSchema = new mongoose.Schema({
   shopName: { type: String, default: 'GoldChain HQ' },
   phoneNumber: { type: String, default: null },
   address: { type: String, default: null },
+   // Password reset
+  resetPasswordToken:   { type: String, default: undefined },
+  resetPasswordExpires: { type: Date,   default: undefined },
 }, { timestamps: true });
 
 superAdminSchema.pre('save', async function (next) {

@@ -1,27 +1,30 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import Input from '../../components/ui/Input';
-import Button from '../../components/ui/Button';
-import { HiOutlineLockClosed, HiOutlineMail } from 'react-icons/hi';
+import { useState } from "react";
+import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "../../contexts/AuthContext";
+import Input from "../../components/ui/Input";
+import Button from "../../components/ui/Button";
+import { HiOutlineLockClosed, HiOutlineMail } from "react-icons/hi";
+
 
 export default function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [loadingBtn, setLoadingBtn] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+const successMessage = location.state?.message || '';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setError("");
     setLoadingBtn(true);
     try {
       await login(email, password);
-      navigate('/');
+      navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed');
+      setError(err.response?.data?.message || "Login failed");
     } finally {
       setLoadingBtn(false);
     }
@@ -34,6 +37,7 @@ export default function Login() {
           <h1 className="text-4xl font-bold text-gold-400">GoldChain</h1>
           <p className="text-gray-300 mt-2">Super Admin Portal</p>
         </div>
+        {successMessage && <p className="text-green-400 text-sm text-center mb-4">{successMessage}</p>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="relative">
             <HiOutlineMail className="absolute left-3 top-3.5 text-gray-400" />
@@ -58,9 +62,20 @@ export default function Login() {
             />
           </div>
           {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-          <Button disabled={loadingBtn} className="w-full py-3 bg-gold-500 hover:bg-gold-600 text-white font-bold">
-            {loadingBtn ? 'Signing In...' : 'Sign In'}
+          <Button
+            disabled={loadingBtn}
+            className="w-full py-3 bg-gold-500 hover:bg-gold-600 text-white font-bold"
+          >
+            {loadingBtn ? "Signing In..." : "Sign In"}
           </Button>
+          <div className="text-center pt-1">
+            <Link
+              to="/forgot-password"
+              className="text-gold-400 hover:underline text-sm"
+            >
+              Forgot password?
+            </Link>
+          </div>
         </form>
       </div>
     </div>

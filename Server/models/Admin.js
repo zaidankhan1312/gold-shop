@@ -37,6 +37,10 @@ const adminSchema = new mongoose.Schema({
   totalPurchases: { type: Number, default: 0 },   // Total PKR purchased
   salesCount: { type: Number, default: 0 },
   purchasesCount: { type: Number, default: 0 },
+  
+   // Password reset
+  resetPasswordToken:   { type: String, default: undefined },
+  resetPasswordExpires: { type: Date,   default: undefined },
 }, { timestamps: true });
 
 adminSchema.pre('save', async function (next) {

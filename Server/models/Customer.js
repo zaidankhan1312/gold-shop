@@ -54,6 +54,10 @@ const customerSchema = new mongoose.Schema(
     // Stats
     totalOrders: { type: Number, default: 0 },
     totalSpent: { type: Number, default: 0 },
+    // Password reset
+  resetPasswordToken:   { type: String, default: undefined },
+  resetPasswordExpires: { type: Date,   default: undefined },
+
   },
   { timestamps: true },
 );

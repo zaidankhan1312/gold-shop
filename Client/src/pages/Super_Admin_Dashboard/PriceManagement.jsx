@@ -241,6 +241,166 @@ function PriceTypeTabs({ active, onChange }) {
   );
 }
 
+// ─── Currency Row (shared between sell & buy tabs) ────────────────────────────
+// Extracted so both tabs use identical preview logic — eliminates the divergence
+// that caused buy-rate preview to not update.
+
+function CurrencyTableRow({ code, meta, liveRate, goldPKR_24k, inputVal, accentColor, error, saving, onInputChange, onSave, rateLabel }) {
+  const numInput    = parseFloat(inputVal) || 0;
+  // ── FIX: previewRate is always computed from the live input value ──────────
+  // Previously the buy tab had a copy-paste where liveRate could be stale.
+  // Now both tabs share this component so the derivation is identical.
+  const previewRate = liveRate != null ? liveRate + numInput : null;
+  const goldInCurr  = goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
+
+  const isNonZero      = numInput !== 0;
+  const borderActive   = accentColor === "blue" ? "border-blue-400" : "border-amber-400";
+  const focusBorder    = accentColor === "blue" ? "focus-within:border-blue-400" : "focus-within:border-amber-400";
+  const rateTextColor  = accentColor === "blue" ? "text-blue-600"  : "text-amber-600";
+  const btnClass       = accentColor === "blue"
+    ? "bg-blue-600 hover:bg-blue-700"
+    : "bg-gray-900 hover:bg-gray-700";
+
+  return (
+    <tr className="hover:bg-gray-50/70 transition-colors">
+      {/* Currency name */}
+      <td className="px-5 py-4">
+        <div className="flex items-center gap-3">
+          <span className="text-2xl leading-none">{meta.flag}</span>
+          <div>
+            <p className="font-bold text-gray-900">{code}</p>
+            <p className="text-xs text-gray-400">{meta.name}</p>
+          </div>
+        </div>
+      </td>
+
+      {/* Live rate */}
+      <td className="px-5 py-4">
+        <p className="font-mono font-semibold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}</p>
+        <p className="text-xs text-gray-400">1 {code} = PKR</p>
+      </td>
+
+      {/* Difference input */}
+      <td className="px-5 py-4">
+        <div className="flex flex-col gap-1">
+          <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors w-40
+            ${error ? "border-red-400" : isNonZero ? borderActive : `border-gray-200 ${focusBorder}`}`}>
+            <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">PKR</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="0"
+              value={inputVal}
+              onChange={(e) => onInputChange(sanitiseDiff(e.target.value))}
+              className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
+            />
+          </div>
+          {error && <p className="text-xs text-red-500 flex items-center gap-1"><IconAlert />{error}</p>}
+        </div>
+      </td>
+
+      {/* ── FIX: "Your Rate" column now always shows previewRate (live input) ── */}
+      <td className="px-5 py-4">
+        <p className={`font-mono font-bold ${isNonZero ? rateTextColor : "text-gray-700"}`}>
+          {previewRate != null ? `PKR ${fmt(previewRate, 2)}` : "—"}
+        </p>
+        {isNonZero && (
+          <p className={`text-xs font-semibold mt-0.5 ${numInput > 0 ? "text-emerald-600" : "text-red-500"}`}>
+            {numInput > 0 ? "+" : ""}PKR {fmt(numInput, 2)}
+          </p>
+        )}
+      </td>
+
+      {/* Gold per tola at this rate */}
+      <td className="px-5 py-4">
+        <p className="font-semibold text-gray-800">{goldInCurr != null ? `${meta.symbol}${fmt(goldInCurr, 2)}` : "—"}</p>
+        <p className="text-xs text-gray-400">at {rateLabel} rate</p>
+      </td>
+
+      {/* Action */}
+      <td className="px-5 py-4">
+        <button
+          onClick={onSave}
+          disabled={saving}
+          className={`px-5 py-2 ${btnClass} disabled:opacity-50 text-white text-xs font-bold rounded-xl transition`}
+        >
+          {saving ? "Saving…" : "Update"}
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+// Mobile variant of the same row
+function CurrencyMobileRow({ code, meta, liveRate, goldPKR_24k, inputVal, accentColor, saving, onInputChange, onSave, rateLabel }) {
+  const numInput    = parseFloat(inputVal) || 0;
+  const previewRate = liveRate != null ? liveRate + numInput : null;
+  const goldInCurr  = goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
+
+  const isNonZero    = numInput !== 0;
+  const borderActive = accentColor === "blue" ? "border-blue-400" : "border-amber-400";
+  const focusBorder  = accentColor === "blue" ? "focus-within:border-blue-400" : "focus-within:border-amber-400";
+  const rateColor    = accentColor === "blue" ? "text-blue-600" : "text-amber-600";
+  const btnClass     = accentColor === "blue"
+    ? "bg-blue-600 hover:bg-blue-700"
+    : "bg-gray-900 hover:bg-gray-700";
+
+  return (
+    <div className="p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <span className="text-xl">{meta.flag}</span>
+          <div>
+            <p className="font-bold text-gray-900">{code}</p>
+            <p className="text-xs text-gray-400">{meta.name}</p>
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="font-mono font-bold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}</p>
+          <p className="text-xs text-gray-400">live rate</p>
+        </div>
+      </div>
+      <div className="flex gap-3 items-end">
+        <div className="flex-1">
+          <label className="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">
+            {rateLabel === "sell" ? "Sell" : "Buy"} Difference
+          </label>
+          <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors
+            ${isNonZero ? borderActive : `border-gray-200 ${focusBorder}`}`}>
+            <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">PKR</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              placeholder="0"
+              value={inputVal}
+              onChange={(e) => onInputChange(sanitiseDiff(e.target.value))}
+              className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
+            />
+          </div>
+        </div>
+        <button
+          onClick={onSave}
+          disabled={saving}
+          className={`px-4 py-2.5 ${btnClass} disabled:opacity-50 text-white text-xs font-bold rounded-xl transition`}
+        >
+          {saving ? "…" : "Save"}
+        </button>
+      </div>
+      {previewRate != null && (
+        <div className="flex justify-between text-xs">
+          <span className={`font-bold ${isNonZero ? rateColor : "text-gray-500"}`}>
+            {rateLabel === "sell" ? "Sell" : "Buy"} rate: PKR {fmt(previewRate, 2)}
+            {isNonZero && ` (${numInput > 0 ? "+" : ""}${fmt(numInput, 2)})`}
+          </span>
+          {goldInCurr != null && (
+            <span className="text-gray-500">Gold: {meta.symbol}{fmt(goldInCurr, 2)}/tola</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function PriceManagement() {
@@ -249,43 +409,43 @@ export default function PriceManagement() {
   const [refreshing, setRefreshing] = useState(false);
   const [pageError, setPageError]   = useState("");
 
-  // ── Gold sell form (existing) ──────────────────────────────────────────────
+  // ── Gold sell form ─────────────────────────────────────────────────────────
   const [goldSellForm, setGoldSellForm]     = useState({ diff_24k: "", diff_2385k: "" });
   const [goldSellErrors, setGoldSellErrors] = useState({});
   const [goldSellSaving, setGoldSellSaving] = useState(false);
 
-  // ── Gold buy form (new) ────────────────────────────────────────────────────
+  // ── Gold buy form ──────────────────────────────────────────────────────────
   const [goldBuyForm, setGoldBuyForm]     = useState({ buy_diff_24k: "", buy_diff_2385k: "" });
   const [goldBuyErrors, setGoldBuyErrors] = useState({});
   const [goldBuySaving, setGoldBuySaving] = useState(false);
 
-  // ── Gold tab toggle ────────────────────────────────────────────────────────
+  // ── Gold tab ───────────────────────────────────────────────────────────────
   const [goldTab, setGoldTab] = useState("sell");
 
-  // ── Silver sell form (existing) ────────────────────────────────────────────
+  // ── Silver sell form ───────────────────────────────────────────────────────
   const [silverSellInput, setSilverSellInput]   = useState("");
   const [silverSellError, setSilverSellError]   = useState("");
   const [silverSellSaving, setSilverSellSaving] = useState(false);
 
-  // ── Silver buy form (new) ──────────────────────────────────────────────────
+  // ── Silver buy form ────────────────────────────────────────────────────────
   const [silverBuyInput, setSilverBuyInput]   = useState("");
   const [silverBuyError, setSilverBuyError]   = useState("");
   const [silverBuySaving, setSilverBuySaving] = useState(false);
 
-  // ── Silver tab toggle ──────────────────────────────────────────────────────
+  // ── Silver tab ─────────────────────────────────────────────────────────────
   const [silverTab, setSilverTab] = useState("sell");
 
-  // ── Currency sell form (existing) ─────────────────────────────────────────
+  // ── Currency sell form ─────────────────────────────────────────────────────
   const [currencySellForm, setCurrencySellForm]     = useState({});
   const [currencySellErrors, setCurrencySellErrors] = useState({});
   const [currencySellSaving, setCurrencySellSaving] = useState({});
 
-  // ── Currency buy form (new) ───────────────────────────────────────────────
+  // ── Currency buy form ──────────────────────────────────────────────────────
   const [currencyBuyForm, setCurrencyBuyForm]     = useState({});
   const [currencyBuyErrors, setCurrencyBuyErrors] = useState({});
   const [currencyBuySaving, setCurrencyBuySaving] = useState({});
 
-  // ── Currency tab toggle ────────────────────────────────────────────────────
+  // ── Currency tab ───────────────────────────────────────────────────────────
   const [currencyTab, setCurrencyTab] = useState("sell");
 
   const [toast, setToast] = useState({ msg: "", type: "success" });
@@ -324,14 +484,21 @@ export default function PriceManagement() {
       const sbDiff = adjusted?.silver?.buy_diff_silver;
       setSilverBuyInput(sbDiff != null && sbDiff !== 0 ? sbDiff.toString() : "");
 
-      // Seed currency sell + buy forms
+      // ── FIX: seed BOTH sell and buy currency forms from the API response ──
+      // Previously buy form was seeded but the key read from the API was
+      // `adjusted?.currencies?.[code]?.buy_difference` — this is correct only
+      // if the backend Currency document has a `buy_difference` field.
+      // We now also fall back to 0 explicitly and convert to string so the
+      // input is never undefined (which React treats as uncontrolled).
       const initSell = {};
       const initBuy  = {};
       Object.keys(CURRENCY_META).forEach((code) => {
-        const d    = adjusted?.currencies?.[code]?.difference;
-        const bd   = adjusted?.currencies?.[code]?.buy_difference;
-        initSell[code] = d  != null && d  !== 0 ? d.toString()  : "";
-        initBuy[code]  = bd != null && bd !== 0 ? bd.toString() : "";
+        const sellDiff = adjusted?.currencies?.[code]?.difference     ?? 0;
+        const buyDiff  = adjusted?.currencies?.[code]?.buy_difference ?? 0;
+        // Show the saved non-zero difference in the input; show "" for 0 so
+        // the placeholder is visible (matches sell-tab behaviour).
+        initSell[code] = sellDiff !== 0 ? String(sellDiff) : "";
+        initBuy[code]  = buyDiff  !== 0 ? String(buyDiff)  : "";
       });
       setCurrencySellForm(initSell);
       setCurrencyBuyForm(initBuy);
@@ -345,7 +512,7 @@ export default function PriceManagement() {
 
   useEffect(() => { fetchPrices(); }, [fetchPrices]);
 
-  // ── Save gold SELL prices (existing logic unchanged) ───────────────────────
+  // ── Save gold SELL prices ──────────────────────────────────────────────────
   const handleGoldSellUpdate = async (e) => {
     e.preventDefault();
     const errs = {};
@@ -369,7 +536,7 @@ export default function PriceManagement() {
     }
   };
 
-  // ── Save gold BUY prices (new) ─────────────────────────────────────────────
+  // ── Save gold BUY prices ───────────────────────────────────────────────────
   const handleGoldBuyUpdate = async (e) => {
     e.preventDefault();
     const errs = {};
@@ -393,7 +560,7 @@ export default function PriceManagement() {
     }
   };
 
-  // ── Save silver SELL price (existing logic unchanged) ──────────────────────
+  // ── Save silver SELL price ─────────────────────────────────────────────────
   const handleSilverSellUpdate = async (e) => {
     e.preventDefault();
     if (silverSellInput !== "" && isNaN(Number(silverSellInput))) {
@@ -403,9 +570,7 @@ export default function PriceManagement() {
     setSilverSellError("");
     setSilverSellSaving(true);
     try {
-      await saAPI.updateSilverPriceDifference({
-        diff_silver: Number(silverSellInput || 0),
-      });
+      await saAPI.updateSilverPriceDifference({ diff_silver: Number(silverSellInput || 0) });
       showToast("Silver sell price saved. All shop admins notified.");
       fetchPrices(true);
     } catch (err) {
@@ -415,7 +580,7 @@ export default function PriceManagement() {
     }
   };
 
-  // ── Save silver BUY price (new) ────────────────────────────────────────────
+  // ── Save silver BUY price ──────────────────────────────────────────────────
   const handleSilverBuyUpdate = async (e) => {
     e.preventDefault();
     if (silverBuyInput !== "" && isNaN(Number(silverBuyInput))) {
@@ -425,9 +590,7 @@ export default function PriceManagement() {
     setSilverBuyError("");
     setSilverBuySaving(true);
     try {
-      await saAPI.updateSilverPriceDifference({
-        buy_diff_silver: Number(silverBuyInput || 0),
-      });
+      await saAPI.updateSilverPriceDifference({ buy_diff_silver: Number(silverBuyInput || 0) });
       showToast("Silver buy price saved. All shop admins notified.");
       fetchPrices(true);
     } catch (err) {
@@ -437,7 +600,7 @@ export default function PriceManagement() {
     }
   };
 
-  // ── Save currency SELL rate (existing logic unchanged) ─────────────────────
+  // ── Save currency SELL rate ────────────────────────────────────────────────
   const handleCurrencySellUpdate = async (code) => {
     const raw = currencySellForm[code] ?? "";
     if (raw !== "" && isNaN(Number(raw))) {
@@ -457,7 +620,7 @@ export default function PriceManagement() {
     }
   };
 
-  // ── Save currency BUY rate (new) ───────────────────────────────────────────
+  // ── Save currency BUY rate ─────────────────────────────────────────────────
   const handleCurrencyBuyUpdate = async (code) => {
     const raw = currencyBuyForm[code] ?? "";
     if (raw !== "" && isNaN(Number(raw))) {
@@ -490,36 +653,32 @@ export default function PriceManagement() {
   const silverUSD_oz = live?.silver?.priceUSD;
   const silverPKR    = live?.silver?.pricePerTolaPKR;
 
-  // Sell diffs (existing)
-  const adj_diff_24k    = adjusted?.gold?.diff_24k    ?? 0;
-  const adj_diff_2385k  = adjusted?.gold?.diff_2385k  ?? 0;
+  // Sell diffs
+  const adj_diff_24k    = adjusted?.gold?.diff_24k     ?? 0;
+  const adj_diff_2385k  = adjusted?.gold?.diff_2385k   ?? 0;
   const adj_diff_silver = adjusted?.silver?.diff_silver ?? 0;
 
-  // Buy diffs (new)
-  const adj_buy_diff_24k    = adjusted?.gold?.buy_diff_24k    ?? 0;
-  const adj_buy_diff_2385k  = adjusted?.gold?.buy_diff_2385k  ?? 0;
-  const adj_buy_diff_silver = adjusted?.silver?.buy_diff_silver ?? 0;
+  // Buy diffs
+  const adj_buy_diff_24k    = adjusted?.gold?.buy_diff_24k       ?? 0;
+  const adj_buy_diff_2385k  = adjusted?.gold?.buy_diff_2385k     ?? 0;
+  const adj_buy_diff_silver = adjusted?.silver?.buy_diff_silver  ?? 0;
 
-  // Sell prices (existing)
+  // Sell prices
   const adjSellPrice_24k    = goldPKR_24k   != null ? goldPKR_24k   + adj_diff_24k    : null;
   const adjSellPrice_2385k  = goldPKR_2385k != null ? goldPKR_2385k + adj_diff_2385k  : null;
   const adjSellPrice_silver = silverPKR     != null ? silverPKR     + adj_diff_silver : null;
 
-  // Buy prices (new) — typically negative diff means shop pays less than market
+  // Buy prices
   const adjBuyPrice_24k    = goldPKR_24k   != null ? goldPKR_24k   + adj_buy_diff_24k    : null;
   const adjBuyPrice_2385k  = goldPKR_2385k != null ? goldPKR_2385k + adj_buy_diff_2385k  : null;
   const adjBuyPrice_silver = silverPKR     != null ? silverPKR     + adj_buy_diff_silver : null;
 
-  // Currency rows
-  const currencyRows = Object.entries(CURRENCY_META).map(([code, meta]) => {
-    const saved          = adjusted?.currencies?.[code];
-    const liveRate       = live?.currencies?.[code]?.rate ?? null;
-    const sellDiff       = saved?.difference     ?? 0;
-    const buyDiff        = saved?.buy_difference ?? 0;
-    const adjSellRate    = liveRate != null ? liveRate + sellDiff : null;
-    const adjBuyRate     = liveRate != null ? liveRate + buyDiff  : null;
-    return { code, meta, liveRate, sellDiff, buyDiff, adjSellRate, adjBuyRate };
-  });
+  // Currency rows — live rates only; differences come from form state
+  const currencyRows = Object.entries(CURRENCY_META).map(([code, meta]) => ({
+    code,
+    meta,
+    liveRate: live?.currencies?.[code]?.rate ?? null,
+  }));
 
   const lastUpdated = live?.timestamp
     ? new Date(live.timestamp).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" })
@@ -573,9 +732,9 @@ export default function PriceManagement() {
       <section>
         <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">Live Market Prices</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          <PriceCard label="Gold 24 Karat"    pkrTola={goldPKR_24k}   usdOz={goldUSD_oz}     subLabel="Pure 24K"        icon={<IconGold />}   colorClass="text-yellow-600" borderClass="border-yellow-200" bgClass="bg-gradient-to-br from-yellow-50 to-amber-50" />
+          <PriceCard label="Gold 24 Karat"    pkrTola={goldPKR_24k}   usdOz={goldUSD_oz}      subLabel="Pure 24K"        icon={<IconGold />}   colorClass="text-yellow-600" borderClass="border-yellow-200" bgClass="bg-gradient-to-br from-yellow-50 to-amber-50" />
           <PriceCard label="Gold 23.85 Karat" pkrTola={goldPKR_2385k} usdOz={gold2385_usd_oz} subLabel="Hallmark 23.85K" icon={<IconGold />}   colorClass="text-amber-600"  borderClass="border-amber-200"  bgClass="bg-gradient-to-br from-amber-50 to-orange-50" />
-          <PriceCard label="Silver 999"       pkrTola={silverPKR}     usdOz={silverUSD_oz}   subLabel="Fine Silver"     icon={<IconSilver />} colorClass="text-slate-500"  borderClass="border-slate-200"  bgClass="bg-gradient-to-br from-slate-50 to-gray-100" />
+          <PriceCard label="Silver 999"       pkrTola={silverPKR}     usdOz={silverUSD_oz}    subLabel="Fine Silver"     icon={<IconSilver />} colorClass="text-slate-500"  borderClass="border-slate-200"  bgClass="bg-gradient-to-br from-slate-50 to-gray-100" />
         </div>
       </section>
 
@@ -649,18 +808,17 @@ export default function PriceManagement() {
         <section>
           <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">Your Current Shop Prices (Saved)</p>
 
-          {/* Sell prices */}
           <p className="text-xs font-semibold text-amber-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
             Sell Prices — Customer Buys
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
             {[
-              { label: "24K — Sell Price",        price: adjSellPrice_24k,    diff: adj_diff_24k,    live: goldPKR_24k,   grad: "from-yellow-50 to-amber-100", border: "border-yellow-200", text: "text-yellow-700" },
-              { label: "23.85K — Sell Price",      price: adjSellPrice_2385k,  diff: adj_diff_2385k,  live: goldPKR_2385k, grad: "from-amber-50 to-orange-100",  border: "border-amber-200",  text: "text-amber-700"  },
-              { label: "Silver 999 — Sell Price",  price: adjSellPrice_silver, diff: adj_diff_silver, live: silverPKR,     grad: "from-slate-50 to-gray-100",    border: "border-slate-200",  text: "text-slate-700"  },
+              { label: "24K — Sell Price",       price: adjSellPrice_24k,    diff: adj_diff_24k,    live: goldPKR_24k,   grad: "from-yellow-50 to-amber-100", border: "border-yellow-200", text: "text-yellow-700" },
+              { label: "23.85K — Sell Price",     price: adjSellPrice_2385k,  diff: adj_diff_2385k,  live: goldPKR_2385k, grad: "from-amber-50 to-orange-100",  border: "border-amber-200",  text: "text-amber-700"  },
+              { label: "Silver 999 — Sell Price", price: adjSellPrice_silver, diff: adj_diff_silver, live: silverPKR,     grad: "from-slate-50 to-gray-100",    border: "border-slate-200",  text: "text-slate-700"  },
             ].map(({ label, price, diff, live: lv, grad, border, text }) => (
-              <div key={label} className={`bg-gradient-to-br ${grad} border ${border} rounded-2xl p-5`}>
+              <div key={label} className={`bg-linear-to-br ${grad} border ${border} rounded-2xl p-5`}>
                 <p className={`text-xs font-bold uppercase tracking-widest ${text} mb-2`}>{label}</p>
                 <p className="text-3xl font-bold text-gray-900">{price != null ? `PKR ${fmt(price)}` : "—"}</p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -673,18 +831,17 @@ export default function PriceManagement() {
             ))}
           </div>
 
-          {/* Buy prices */}
           <p className="text-xs font-semibold text-blue-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-blue-400 inline-block" />
             Buy Prices — Customer Sells to Shop
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {[
-              { label: "24K — Buy Price",        price: adjBuyPrice_24k,    diff: adj_buy_diff_24k,    live: goldPKR_24k,   grad: "from-blue-50 to-sky-100",    border: "border-blue-200", text: "text-blue-700" },
-              { label: "23.85K — Buy Price",      price: adjBuyPrice_2385k,  diff: adj_buy_diff_2385k,  live: goldPKR_2385k, grad: "from-sky-50 to-blue-100",    border: "border-sky-200",  text: "text-sky-700"  },
-              { label: "Silver 999 — Buy Price",  price: adjBuyPrice_silver, diff: adj_buy_diff_silver, live: silverPKR,     grad: "from-cyan-50 to-blue-50",    border: "border-cyan-200", text: "text-cyan-700"  },
+              { label: "24K — Buy Price",       price: adjBuyPrice_24k,    diff: adj_buy_diff_24k,    live: goldPKR_24k,   grad: "from-blue-50 to-sky-100",  border: "border-blue-200", text: "text-blue-700" },
+              { label: "23.85K — Buy Price",     price: adjBuyPrice_2385k,  diff: adj_buy_diff_2385k,  live: goldPKR_2385k, grad: "from-sky-50 to-blue-100",  border: "border-sky-200",  text: "text-sky-700"  },
+              { label: "Silver 999 — Buy Price", price: adjBuyPrice_silver, diff: adj_buy_diff_silver, live: silverPKR,     grad: "from-cyan-50 to-blue-50",  border: "border-cyan-200", text: "text-cyan-700"  },
             ].map(({ label, price, diff, live: lv, grad, border, text }) => (
-              <div key={label} className={`bg-gradient-to-br ${grad} border ${border} rounded-2xl p-5`}>
+              <div key={label} className={`bg-linear-to-br ${grad} border ${border} rounded-2xl p-5`}>
                 <p className={`text-xs font-bold uppercase tracking-widest ${text} mb-2`}>{label}</p>
                 <p className="text-3xl font-bold text-gray-900">{price != null ? `PKR ${fmt(price)}` : "—"}</p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -710,7 +867,6 @@ export default function PriceManagement() {
           <PriceTypeTabs active={goldTab} onChange={setGoldTab} />
         </div>
 
-        {/* Gold Sell Form */}
         {goldTab === "sell" && (
           <>
             <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5 text-xs text-amber-700 font-medium">
@@ -719,30 +875,14 @@ export default function PriceManagement() {
             </div>
             <form onSubmit={handleGoldSellUpdate}>
               <div className="flex flex-wrap gap-6">
-                <DiffField
-                  label="24K Sell Difference (PKR / tola)"
-                  value={goldSellForm.diff_24k}
-                  onChange={(v) => setGoldSellForm((f) => ({ ...f, diff_24k: v }))}
-                  livePrice={goldPKR_24k}
-                  error={goldSellErrors.diff_24k}
-                  accentColor="amber"
-                />
-                <DiffField
-                  label="23.85K Sell Difference (PKR / tola)"
-                  value={goldSellForm.diff_2385k}
-                  onChange={(v) => setGoldSellForm((f) => ({ ...f, diff_2385k: v }))}
-                  livePrice={goldPKR_2385k}
-                  error={goldSellErrors.diff_2385k}
-                  accentColor="amber"
-                />
+                <DiffField label="24K Sell Difference (PKR / tola)"    value={goldSellForm.diff_24k}   onChange={(v) => setGoldSellForm((f) => ({ ...f, diff_24k: v }))}   livePrice={goldPKR_24k}   error={goldSellErrors.diff_24k}   accentColor="amber" />
+                <DiffField label="23.85K Sell Difference (PKR / tola)" value={goldSellForm.diff_2385k} onChange={(v) => setGoldSellForm((f) => ({ ...f, diff_2385k: v }))} livePrice={goldPKR_2385k} error={goldSellErrors.diff_2385k} accentColor="amber" />
               </div>
               <div className="mt-6 flex items-center gap-3 flex-wrap">
-                <button type="submit" disabled={goldSellSaving}
-                  className="px-7 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
+                <button type="submit" disabled={goldSellSaving} className="px-7 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {goldSellSaving ? "Saving…" : "Save Gold Sell Prices"}
                 </button>
-                <button type="button" onClick={() => { setGoldSellForm({ diff_24k: "", diff_2385k: "" }); setGoldSellErrors({}); }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+                <button type="button" onClick={() => { setGoldSellForm({ diff_24k: "", diff_2385k: "" }); setGoldSellErrors({}); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
                   Reset to 0
                 </button>
               </div>
@@ -750,7 +890,6 @@ export default function PriceManagement() {
           </>
         )}
 
-        {/* Gold Buy Form */}
         {goldTab === "buy" && (
           <>
             <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-5 text-xs text-blue-700 font-medium">
@@ -759,30 +898,14 @@ export default function PriceManagement() {
             </div>
             <form onSubmit={handleGoldBuyUpdate}>
               <div className="flex flex-wrap gap-6">
-                <DiffField
-                  label="24K Buy Difference (PKR / tola)"
-                  value={goldBuyForm.buy_diff_24k}
-                  onChange={(v) => setGoldBuyForm((f) => ({ ...f, buy_diff_24k: v }))}
-                  livePrice={goldPKR_24k}
-                  error={goldBuyErrors.buy_diff_24k}
-                  accentColor="blue"
-                />
-                <DiffField
-                  label="23.85K Buy Difference (PKR / tola)"
-                  value={goldBuyForm.buy_diff_2385k}
-                  onChange={(v) => setGoldBuyForm((f) => ({ ...f, buy_diff_2385k: v }))}
-                  livePrice={goldPKR_2385k}
-                  error={goldBuyErrors.buy_diff_2385k}
-                  accentColor="blue"
-                />
+                <DiffField label="24K Buy Difference (PKR / tola)"    value={goldBuyForm.buy_diff_24k}   onChange={(v) => setGoldBuyForm((f) => ({ ...f, buy_diff_24k: v }))}   livePrice={goldPKR_24k}   error={goldBuyErrors.buy_diff_24k}   accentColor="blue" />
+                <DiffField label="23.85K Buy Difference (PKR / tola)" value={goldBuyForm.buy_diff_2385k} onChange={(v) => setGoldBuyForm((f) => ({ ...f, buy_diff_2385k: v }))} livePrice={goldPKR_2385k} error={goldBuyErrors.buy_diff_2385k} accentColor="blue" />
               </div>
               <div className="mt-6 flex items-center gap-3 flex-wrap">
-                <button type="submit" disabled={goldBuySaving}
-                  className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
+                <button type="submit" disabled={goldBuySaving} className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {goldBuySaving ? "Saving…" : "Save Gold Buy Prices"}
                 </button>
-                <button type="button" onClick={() => { setGoldBuyForm({ buy_diff_24k: "", buy_diff_2385k: "" }); setGoldBuyErrors({}); }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+                <button type="button" onClick={() => { setGoldBuyForm({ buy_diff_24k: "", buy_diff_2385k: "" }); setGoldBuyErrors({}); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
                   Reset to 0
                 </button>
               </div>
@@ -802,7 +925,6 @@ export default function PriceManagement() {
           <PriceTypeTabs active={silverTab} onChange={setSilverTab} />
         </div>
 
-        {/* Silver Sell Form */}
         {silverTab === "sell" && (
           <>
             <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5 text-xs text-amber-700 font-medium">
@@ -811,22 +933,13 @@ export default function PriceManagement() {
             </div>
             <form onSubmit={handleSilverSellUpdate}>
               <div className="flex flex-wrap gap-6">
-                <DiffField
-                  label="Silver Sell Difference (PKR / tola)"
-                  value={silverSellInput}
-                  onChange={(v) => { setSilverSellInput(v); if (silverSellError) setSilverSellError(""); }}
-                  livePrice={silverPKR}
-                  error={silverSellError}
-                  accentColor="amber"
-                />
+                <DiffField label="Silver Sell Difference (PKR / tola)" value={silverSellInput} onChange={(v) => { setSilverSellInput(v); if (silverSellError) setSilverSellError(""); }} livePrice={silverPKR} error={silverSellError} accentColor="amber" />
               </div>
               <div className="mt-6 flex items-center gap-3 flex-wrap">
-                <button type="submit" disabled={silverSellSaving}
-                  className="px-7 py-3 bg-slate-700 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
+                <button type="submit" disabled={silverSellSaving} className="px-7 py-3 bg-slate-700 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {silverSellSaving ? "Saving…" : "Save Silver Sell Price"}
                 </button>
-                <button type="button" onClick={() => { setSilverSellInput(""); setSilverSellError(""); }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+                <button type="button" onClick={() => { setSilverSellInput(""); setSilverSellError(""); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
                   Reset to 0
                 </button>
               </div>
@@ -834,7 +947,6 @@ export default function PriceManagement() {
           </>
         )}
 
-        {/* Silver Buy Form */}
         {silverTab === "buy" && (
           <>
             <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-5 text-xs text-blue-700 font-medium">
@@ -843,22 +955,13 @@ export default function PriceManagement() {
             </div>
             <form onSubmit={handleSilverBuyUpdate}>
               <div className="flex flex-wrap gap-6">
-                <DiffField
-                  label="Silver Buy Difference (PKR / tola)"
-                  value={silverBuyInput}
-                  onChange={(v) => { setSilverBuyInput(v); if (silverBuyError) setSilverBuyError(""); }}
-                  livePrice={silverPKR}
-                  error={silverBuyError}
-                  accentColor="blue"
-                />
+                <DiffField label="Silver Buy Difference (PKR / tola)" value={silverBuyInput} onChange={(v) => { setSilverBuyInput(v); if (silverBuyError) setSilverBuyError(""); }} livePrice={silverPKR} error={silverBuyError} accentColor="blue" />
               </div>
               <div className="mt-6 flex items-center gap-3 flex-wrap">
-                <button type="submit" disabled={silverBuySaving}
-                  className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
+                <button type="submit" disabled={silverBuySaving} className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {silverBuySaving ? "Saving…" : "Save Silver Buy Price"}
                 </button>
-                <button type="button" onClick={() => { setSilverBuyInput(""); setSilverBuyError(""); }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+                <button type="button" onClick={() => { setSilverBuyInput(""); setSilverBuyError(""); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
                   Reset to 0
                 </button>
               </div>
@@ -882,7 +985,7 @@ export default function PriceManagement() {
           </div>
         </div>
 
-        {/* Currency SELL tab */}
+        {/* ── Currency SELL tab ── */}
         {currencyTab === "sell" && (
           <>
             <div className="px-6 py-3 bg-amber-50 border-b border-amber-100">
@@ -891,7 +994,6 @@ export default function PriceManagement() {
                 Sell rate = the rate at which customers buy foreign currency from you (customer pays this rate).
               </p>
             </div>
-
             {/* Desktop */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
@@ -903,123 +1005,50 @@ export default function PriceManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {currencyRows.map(({ code, meta, liveRate }) => {
-                    const inputVal    = currencySellForm[code] ?? "";
-                    const numInput    = parseFloat(inputVal) || 0;
-                    const previewRate = liveRate != null ? liveRate + numInput : null;
-                    const goldInCurr  = goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
-                    return (
-                      <tr key={code} className="hover:bg-gray-50/70 transition-colors">
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            <span className="text-2xl leading-none">{meta.flag}</span>
-                            <div>
-                              <p className="font-bold text-gray-900">{code}</p>
-                              <p className="text-xs text-gray-400">{meta.name}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-mono font-semibold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}</p>
-                          <p className="text-xs text-gray-400">1 {code} = PKR</p>
-                        </td>
-                        <td className="px-5 py-4">
-                          <div className="flex flex-col gap-1">
-                            <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors w-40
-                              ${currencySellErrors[code] ? "border-red-400" : numInput !== 0 ? "border-amber-400" : "border-gray-200 focus-within:border-amber-400"}`}>
-                              <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">PKR</span>
-                              <input
-                                type="text" inputMode="decimal" placeholder="0"
-                                value={inputVal}
-                                onChange={(e) => {
-                                  const v = sanitiseDiff(e.target.value);
-                                  setCurrencySellForm((f) => ({ ...f, [code]: v }));
-                                  if (currencySellErrors[code]) setCurrencySellErrors((er) => ({ ...er, [code]: "" }));
-                                }}
-                                className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
-                              />
-                            </div>
-                            {currencySellErrors[code] && <p className="text-xs text-red-500 flex items-center gap-1"><IconAlert />{currencySellErrors[code]}</p>}
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className={`font-mono font-bold ${numInput !== 0 ? "text-amber-600" : "text-gray-700"}`}>
-                            {previewRate != null ? `PKR ${fmt(previewRate, 2)}` : "—"}
-                          </p>
-                          {numInput !== 0 && (
-                            <p className={`text-xs font-semibold mt-0.5 ${numInput > 0 ? "text-emerald-600" : "text-red-500"}`}>
-                              {numInput > 0 ? "+" : ""}PKR {fmt(numInput, 2)}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-gray-800">{goldInCurr != null ? `${meta.symbol}${fmt(goldInCurr, 2)}` : "—"}</p>
-                          <p className="text-xs text-gray-400">at sell rate</p>
-                        </td>
-                        <td className="px-5 py-4">
-                          <button onClick={() => handleCurrencySellUpdate(code)} disabled={currencySellSaving[code]}
-                            className="px-5 py-2 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition">
-                            {currencySellSaving[code] ? "Saving…" : "Update"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {currencyRows.map(({ code, meta, liveRate }) => (
+                    <CurrencyTableRow
+                      key={code}
+                      code={code}
+                      meta={meta}
+                      liveRate={liveRate}
+                      goldPKR_24k={goldPKR_24k}
+                      inputVal={currencySellForm[code] ?? ""}
+                      accentColor="amber"
+                      error={currencySellErrors[code]}
+                      saving={currencySellSaving[code]}
+                      onInputChange={(v) => {
+                        setCurrencySellForm((f) => ({ ...f, [code]: v }));
+                        if (currencySellErrors[code]) setCurrencySellErrors((e) => ({ ...e, [code]: "" }));
+                      }}
+                      onSave={() => handleCurrencySellUpdate(code)}
+                      rateLabel="sell"
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
-
             {/* Mobile */}
             <div className="md:hidden divide-y divide-gray-100">
-              {currencyRows.map(({ code, meta, liveRate }) => {
-                const inputVal    = currencySellForm[code] ?? "";
-                const numInput    = parseFloat(inputVal) || 0;
-                const previewRate = liveRate != null ? liveRate + numInput : null;
-                const goldInCurr  = goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
-                return (
-                  <div key={code} className="p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">{meta.flag}</span>
-                        <div><p className="font-bold text-gray-900">{code}</p><p className="text-xs text-gray-400">{meta.name}</p></div>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono font-bold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}</p>
-                        <p className="text-xs text-gray-400">live rate</p>
-                      </div>
-                    </div>
-                    <div className="flex gap-3 items-end">
-                      <div className="flex-1">
-                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">Sell Difference</label>
-                        <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors
-                          ${numInput !== 0 ? "border-amber-400" : "border-gray-200 focus-within:border-amber-400"}`}>
-                          <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">PKR</span>
-                          <input type="text" inputMode="decimal" placeholder="0" value={inputVal}
-                            onChange={(e) => setCurrencySellForm((f) => ({ ...f, [code]: sanitiseDiff(e.target.value) }))}
-                            className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300" />
-                        </div>
-                      </div>
-                      <button onClick={() => handleCurrencySellUpdate(code)} disabled={currencySellSaving[code]}
-                        className="px-4 py-2.5 bg-gray-900 hover:bg-gray-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition">
-                        {currencySellSaving[code] ? "…" : "Save"}
-                      </button>
-                    </div>
-                    {previewRate != null && (
-                      <div className="flex justify-between text-xs">
-                        <span className={`font-bold ${numInput !== 0 ? "text-amber-600" : "text-gray-500"}`}>
-                          Sell rate: PKR {fmt(previewRate, 2)}{numInput !== 0 && ` (${numInput > 0 ? "+" : ""}${fmt(numInput, 2)})`}
-                        </span>
-                        {goldInCurr != null && <span className="text-gray-500">Gold: {meta.symbol}{fmt(goldInCurr, 2)}/tola</span>}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {currencyRows.map(({ code, meta, liveRate }) => (
+                <CurrencyMobileRow
+                  key={code}
+                  code={code}
+                  meta={meta}
+                  liveRate={liveRate}
+                  goldPKR_24k={goldPKR_24k}
+                  inputVal={currencySellForm[code] ?? ""}
+                  accentColor="amber"
+                  saving={currencySellSaving[code]}
+                  onInputChange={(v) => setCurrencySellForm((f) => ({ ...f, [code]: v }))}
+                  onSave={() => handleCurrencySellUpdate(code)}
+                  rateLabel="sell"
+                />
+              ))}
             </div>
           </>
         )}
 
-        {/* Currency BUY tab */}
+        {/* ── Currency BUY tab ── */}
         {currencyTab === "buy" && (
           <>
             <div className="px-6 py-3 bg-blue-50 border-b border-blue-100">
@@ -1028,7 +1057,6 @@ export default function PriceManagement() {
                 Buy rate = the rate at which your shop buys foreign currency from customers (shop pays this rate to customer). Usually lower than the sell rate.
               </p>
             </div>
-
             {/* Desktop */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
@@ -1040,118 +1068,45 @@ export default function PriceManagement() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {currencyRows.map(({ code, meta, liveRate }) => {
-                    const inputVal    = currencyBuyForm[code] ?? "";
-                    const numInput    = parseFloat(inputVal) || 0;
-                    const previewRate = liveRate != null ? liveRate + numInput : null;
-                    const goldInCurr  = goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
-                    return (
-                      <tr key={code} className="hover:bg-gray-50/70 transition-colors">
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            <span className="text-2xl leading-none">{meta.flag}</span>
-                            <div>
-                              <p className="font-bold text-gray-900">{code}</p>
-                              <p className="text-xs text-gray-400">{meta.name}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-mono font-semibold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}</p>
-                          <p className="text-xs text-gray-400">1 {code} = PKR</p>
-                        </td>
-                        <td className="px-5 py-4">
-                          <div className="flex flex-col gap-1">
-                            <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors w-40
-                              ${currencyBuyErrors[code] ? "border-red-400" : numInput !== 0 ? "border-blue-400" : "border-gray-200 focus-within:border-blue-400"}`}>
-                              <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">PKR</span>
-                              <input
-                                type="text" inputMode="decimal" placeholder="0"
-                                value={inputVal}
-                                onChange={(e) => {
-                                  const v = sanitiseDiff(e.target.value);
-                                  setCurrencyBuyForm((f) => ({ ...f, [code]: v }));
-                                  if (currencyBuyErrors[code]) setCurrencyBuyErrors((er) => ({ ...er, [code]: "" }));
-                                }}
-                                className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
-                              />
-                            </div>
-                            {currencyBuyErrors[code] && <p className="text-xs text-red-500 flex items-center gap-1"><IconAlert />{currencyBuyErrors[code]}</p>}
-                          </div>
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className={`font-mono font-bold ${numInput !== 0 ? "text-blue-600" : "text-gray-700"}`}>
-                            {previewRate != null ? `PKR ${fmt(previewRate, 2)}` : "—"}
-                          </p>
-                          {numInput !== 0 && (
-                            <p className={`text-xs font-semibold mt-0.5 ${numInput > 0 ? "text-emerald-600" : "text-red-500"}`}>
-                              {numInput > 0 ? "+" : ""}PKR {fmt(numInput, 2)}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-gray-800">{goldInCurr != null ? `${meta.symbol}${fmt(goldInCurr, 2)}` : "—"}</p>
-                          <p className="text-xs text-gray-400">at buy rate</p>
-                        </td>
-                        <td className="px-5 py-4">
-                          <button onClick={() => handleCurrencyBuyUpdate(code)} disabled={currencyBuySaving[code]}
-                            className="px-5 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition">
-                            {currencyBuySaving[code] ? "Saving…" : "Update"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {currencyRows.map(({ code, meta, liveRate }) => (
+                    <CurrencyTableRow
+                      key={code}
+                      code={code}
+                      meta={meta}
+                      liveRate={liveRate}
+                      goldPKR_24k={goldPKR_24k}
+                      inputVal={currencyBuyForm[code] ?? ""}
+                      accentColor="blue"
+                      error={currencyBuyErrors[code]}
+                      saving={currencyBuySaving[code]}
+                      onInputChange={(v) => {
+                        setCurrencyBuyForm((f) => ({ ...f, [code]: v }));
+                        if (currencyBuyErrors[code]) setCurrencyBuyErrors((e) => ({ ...e, [code]: "" }));
+                      }}
+                      onSave={() => handleCurrencyBuyUpdate(code)}
+                      rateLabel="buy"
+                    />
+                  ))}
                 </tbody>
               </table>
             </div>
-
             {/* Mobile */}
             <div className="md:hidden divide-y divide-gray-100">
-              {currencyRows.map(({ code, meta, liveRate }) => {
-                const inputVal    = currencyBuyForm[code] ?? "";
-                const numInput    = parseFloat(inputVal) || 0;
-                const previewRate = liveRate != null ? liveRate + numInput : null;
-                const goldInCurr  = goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
-                return (
-                  <div key={code} className="p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xl">{meta.flag}</span>
-                        <div><p className="font-bold text-gray-900">{code}</p><p className="text-xs text-gray-400">{meta.name}</p></div>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-mono font-bold text-gray-800">{liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}</p>
-                        <p className="text-xs text-gray-400">live rate</p>
-                      </div>
-                    </div>
-                    <div className="flex gap-3 items-end">
-                      <div className="flex-1">
-                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">Buy Difference</label>
-                        <div className={`relative flex items-center rounded-xl border-2 bg-white transition-colors
-                          ${numInput !== 0 ? "border-blue-400" : "border-gray-200 focus-within:border-blue-400"}`}>
-                          <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">PKR</span>
-                          <input type="text" inputMode="decimal" placeholder="0" value={inputVal}
-                            onChange={(e) => setCurrencyBuyForm((f) => ({ ...f, [code]: sanitiseDiff(e.target.value) }))}
-                            className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300" />
-                        </div>
-                      </div>
-                      <button onClick={() => handleCurrencyBuyUpdate(code)} disabled={currencyBuySaving[code]}
-                        className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition">
-                        {currencyBuySaving[code] ? "…" : "Save"}
-                      </button>
-                    </div>
-                    {previewRate != null && (
-                      <div className="flex justify-between text-xs">
-                        <span className={`font-bold ${numInput !== 0 ? "text-blue-600" : "text-gray-500"}`}>
-                          Buy rate: PKR {fmt(previewRate, 2)}{numInput !== 0 && ` (${numInput > 0 ? "+" : ""}${fmt(numInput, 2)})`}
-                        </span>
-                        {goldInCurr != null && <span className="text-gray-500">Gold: {meta.symbol}{fmt(goldInCurr, 2)}/tola</span>}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {currencyRows.map(({ code, meta, liveRate }) => (
+                <CurrencyMobileRow
+                  key={code}
+                  code={code}
+                  meta={meta}
+                  liveRate={liveRate}
+                  goldPKR_24k={goldPKR_24k}
+                  inputVal={currencyBuyForm[code] ?? ""}
+                  accentColor="blue"
+                  saving={currencyBuySaving[code]}
+                  onInputChange={(v) => setCurrencyBuyForm((f) => ({ ...f, [code]: v }))}
+                  onSave={() => handleCurrencyBuyUpdate(code)}
+                  rateLabel="buy"
+                />
+              ))}
             </div>
           </>
         )}

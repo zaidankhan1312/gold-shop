@@ -104,9 +104,9 @@ function AnimatedValue({ value, prefix = "", suffix = "" }) {
   return <span>{prefix}{display}{suffix}</span>;
 }
 
-// ─── Price hero card ──────────────────────────────────────────────────────────
+// ─── Price hero card (SELL) ───────────────────────────────────────────────────
 
-function PriceHeroCard({ label, myPrice, basePrice, diff, usdOz, accentFrom, accentTo, borderColor, icon, iconColor, delay = 0 }) {
+function PriceHeroCardSell({ label, myPrice, basePrice, diff, usdOz, accentFrom, accentTo, borderColor, icon, iconColor, delay = 0 }) {
   const hasDiff = diff != null && diff !== 0;
 
   return (
@@ -114,40 +114,37 @@ function PriceHeroCard({ label, myPrice, basePrice, diff, usdOz, accentFrom, acc
       className="relative rounded-3xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-500 hover:-translate-y-1"
       style={{ animationDelay: `${delay}ms` }}
     >
-      {/* Gradient background */}
       <div className={`absolute inset-0 bg-linear-to-br ${accentFrom} ${accentTo}`} />
-
-      {/* Subtle pattern overlay */}
       <div className="absolute inset-0 opacity-5"
         style={{ backgroundImage: "radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)", backgroundSize: "24px 24px" }} />
-
-      {/* Border accent */}
       <div className={`absolute inset-0 rounded-3xl border ${borderColor}`} />
 
       <div className="relative p-6">
-        {/* Header */}
         <div className="flex items-start justify-between mb-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-500 mb-0.5">{label}</p>
-            {usdOz != null && (
-              <p className="text-xs text-gray-400 font-medium">{fmtUSD(usdOz)}/oz live</p>
-            )}
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100/80 text-amber-700 text-[10px] font-bold uppercase">
+                <IconDot /> Sell
+              </span>
+              {usdOz != null && (
+                <p className="text-xs text-gray-400 font-medium">{fmtUSD(usdOz)}/oz live</p>
+              )}
+            </div>
           </div>
           <div className={`w-10 h-10 rounded-2xl bg-white/60 backdrop-blur flex items-center justify-center ${iconColor} p-2.5 shadow-sm`}>
             {icon}
           </div>
         </div>
 
-        {/* Price */}
         <div className="mb-4">
-          <p className="text-xs text-gray-500 font-medium mb-1">Your shop price</p>
+          <p className="text-xs text-gray-500 font-medium mb-1">Your sell price</p>
           <p className="text-3xl font-black text-gray-900 leading-none tracking-tight">
             PKR <AnimatedValue value={myPrice} />
           </p>
           <p className="text-xs text-gray-400 mt-1">per tola (11.664 g)</p>
         </div>
 
-        {/* Base + diff */}
         <div className="pt-4 border-t border-black/5 flex items-center justify-between flex-wrap gap-2">
           <div>
             <p className="text-xs text-gray-400">Live base</p>
@@ -160,6 +157,66 @@ function PriceHeroCard({ label, myPrice, basePrice, diff, usdOz, accentFrom, acc
             </span>
           ) : (
             <span className="text-xs text-gray-400 bg-gray-100 px-2.5 py-1.5 rounded-xl font-medium">No markup</span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Price hero card (BUY) ────────────────────────────────────────────────────
+
+function PriceHeroCardBuy({ label, myPrice, basePrice, diff, usdOz, accentFrom, accentTo, borderColor, icon, iconColor, delay = 0 }) {
+  const hasDiff = diff != null && diff !== 0;
+
+  return (
+    <div
+      className="relative rounded-3xl overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-500 hover:-translate-y-1"
+      style={{ animationDelay: `${delay}ms` }}
+    >
+      <div className={`absolute inset-0 bg-linear-to-br ${accentFrom} ${accentTo}`} />
+      <div className="absolute inset-0 opacity-5"
+        style={{ backgroundImage: "radial-gradient(circle at 1px 1px, currentColor 1px, transparent 0)", backgroundSize: "24px 24px" }} />
+      <div className={`absolute inset-0 rounded-3xl border ${borderColor}`} />
+
+      <div className="relative p-6">
+        <div className="flex items-start justify-between mb-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-500 mb-0.5">{label}</p>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100/80 text-blue-700 text-[10px] font-bold uppercase">
+                <IconDot /> Buy
+              </span>
+              {usdOz != null && (
+                <p className="text-xs text-gray-400 font-medium">{fmtUSD(usdOz)}/oz live</p>
+              )}
+            </div>
+          </div>
+          <div className={`w-10 h-10 rounded-2xl bg-white/60 backdrop-blur flex items-center justify-center ${iconColor} p-2.5 shadow-sm`}>
+            {icon}
+          </div>
+        </div>
+
+        <div className="mb-4">
+          <p className="text-xs text-gray-500 font-medium mb-1">Your buy price</p>
+          <p className="text-3xl font-black text-gray-900 leading-none tracking-tight">
+            PKR <AnimatedValue value={myPrice} />
+          </p>
+          <p className="text-xs text-gray-400 mt-1">per tola (11.664 g)</p>
+        </div>
+
+        <div className="pt-4 border-t border-black/5 flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <p className="text-xs text-gray-400">Live base</p>
+            <p className="text-sm font-bold text-gray-700">PKR {fmt(basePrice)}</p>
+          </div>
+          {hasDiff ? (
+            <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl
+              ${diff < 0 ? "text-red-600 bg-red-100" : "bg-emerald-100 text-emerald-700"}`}>
+              {diff > 0 ? "+" : ""}PKR {fmt(diff)} diff
+            </span>
+          ) : (
+            <span className="text-xs text-gray-400 bg-gray-100 px-2.5 py-1.5 rounded-xl font-medium">No difference</span>
           )}
         </div>
       </div>
@@ -183,6 +240,358 @@ function StatCard({ label, value, sub, icon, color, delay = 0 }) {
       <p className="text-2xl font-black text-gray-900 tracking-tight">{value}</p>
       <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mt-1">{label}</p>
       {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
+    </div>
+  );
+}
+
+// ─── Collapsible Shop Card ────────────────────────────────────────────────────
+
+
+function CollapsibleShopCard({ shop, final24k, final2385k, finalSilver, base2385, gold, silver, currencies, CURRENCY_META, getCurrencyRate, getCurrencyDiff }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  // Calculate buy prices for this shop
+  const buyPrice24k = gold?.basePricePerTolaPKR != null 
+    ? gold.basePricePerTolaPKR + (shop.buy_diff_24k ?? 0) 
+    : null;
+  const buyPrice2385k = base2385 != null 
+    ? base2385 + (shop.buy_diff_2385k ?? 0) 
+    : null;
+  const buyPriceSilver = silver?.basePricePerTolaPKR != null 
+    ? silver.basePricePerTolaPKR + (shop.buy_diff_silver ?? 0) 
+    : null;
+
+  return (
+    <div className="hover:bg-gray-50/30 transition-colors">
+      {/* ── Header Row (always visible) ── */}
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-gray-50/50 transition-colors"
+      >
+        {/* Shop info */}
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          {shop.shopLogo ? (
+            <img src={shop.shopLogo} alt={shop.shopName} className="w-10 h-10 rounded-xl object-cover shrink-0 border border-gray-100" />
+          ) : (
+            <div className="w-10 h-10 rounded-xl bg-linear-to-br from-amber-100 to-yellow-200 flex items-center justify-center shrink-0">
+              <span className="text-amber-700 font-black text-sm">
+                {shop.shopName?.charAt(0)?.toUpperCase() ?? "S"}
+              </span>
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-gray-900 truncate">{shop.shopName}</p>
+            <div className="flex items-center gap-3 mt-0.5">
+              <span className="text-xs text-gray-400">
+                ID: {shop.id?.toString().slice(-6)?.toUpperCase() ?? "—"}
+              </span>
+              {!isExpanded && (
+                <div className="flex items-center gap-3 text-xs">
+                  {/* Sell preview */}
+                  <div className="flex items-center gap-1">
+                    <span className="text-amber-600 font-medium">Sell:</span>
+                    <span className="font-semibold text-gray-700">PKR {fmt(final24k)}</span>
+                  </div>
+                  {/* Buy preview */}
+                  <div className="flex items-center gap-1">
+                    <span className="text-blue-600 font-medium">Buy:</span>
+                    <span className="font-semibold text-gray-700">PKR {fmt(buyPrice24k)}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Status + expand icon */}
+        <div className="flex items-center gap-3 shrink-0">
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold
+            ${shop.isActive ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
+            {shop.isActive ? <IconCheck /> : null}
+            {shop.isActive ? "Active" : "Inactive"}
+          </span>
+          <svg 
+            className={`w-5 h-5 text-gray-400 transition-transform duration-300 ${isExpanded ? "rotate-180" : ""}`} 
+            fill="none" 
+            viewBox="0 0 24 24" 
+            stroke="currentColor" 
+            strokeWidth={2}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </div>
+      </button>
+
+      {/* ── Expanded Details ── */}
+      <div 
+        className={`overflow-hidden transition-all duration-300 ease-in-out ${
+          isExpanded ? "max-h-750 opacity-100" : "max-h-0 opacity-0"
+        }`}
+      >
+        <div className="px-6 pb-5 space-y-4">
+          
+          {/* SELL Prices Section */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-3 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+              Sell Prices (Customer Buys from Shop)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* 24K Gold SELL */}
+              <div className="bg-linear-to-br from-amber-50 to-yellow-50 border border-amber-200 rounded-2xl p-4">
+                <p className="text-xs font-bold text-amber-700 uppercase tracking-widest mb-2">24K Gold</p>
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-2xl font-black text-gray-900">
+                      PKR {fmt(final24k)}
+                    </p>
+                    <p className="text-xs text-gray-400">Sell price / tola</p>
+                  </div>
+                  <div className="pt-2 border-t border-amber-200/50 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Live rate</span>
+                      <span className="font-semibold text-gray-700">PKR {fmt(gold?.basePricePerTolaPKR)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Markup</span>
+                      <span className={`font-semibold ${(shop.diff_24k ?? 0) > 0 ? "text-emerald-600" : (shop.diff_24k ?? 0) < 0 ? "text-red-500" : "text-gray-400"}`}>
+                        {(shop.diff_24k ?? 0) > 0 ? "+" : ""}PKR {fmt(shop.diff_24k ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 23.85K Gold SELL */}
+              <div className="bg-linear-to-br from-orange-50 to-amber-50 border border-amber-200 rounded-2xl p-4">
+                <p className="text-xs font-bold text-amber-700 uppercase tracking-widest mb-2">23.85K Gold</p>
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-2xl font-black text-gray-900">
+                      PKR {fmt(final2385k)}
+                    </p>
+                    <p className="text-xs text-gray-400">Sell price / tola</p>
+                  </div>
+                  <div className="pt-2 border-t border-amber-200/50 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Live rate</span>
+                      <span className="font-semibold text-gray-700">PKR {fmt(base2385)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Markup</span>
+                      <span className={`font-semibold ${(shop.diff_2385k ?? 0) > 0 ? "text-emerald-600" : (shop.diff_2385k ?? 0) < 0 ? "text-red-500" : "text-gray-400"}`}>
+                        {(shop.diff_2385k ?? 0) > 0 ? "+" : ""}PKR {fmt(shop.diff_2385k ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Silver SELL */}
+              <div className="bg-linear-to-br from-slate-50 to-gray-100 border border-slate-200 rounded-2xl p-4">
+                <p className="text-xs font-bold text-slate-600 uppercase tracking-widest mb-2">Silver 999</p>
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-2xl font-black text-gray-900">
+                      PKR {fmt(finalSilver)}
+                    </p>
+                    <p className="text-xs text-gray-400">Sell price / tola</p>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200/50 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Live rate</span>
+                      <span className="font-semibold text-gray-700">PKR {fmt(silver?.basePricePerTolaPKR)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Markup</span>
+                      <span className={`font-semibold ${(shop.diff_silver ?? 0) > 0 ? "text-emerald-600" : (shop.diff_silver ?? 0) < 0 ? "text-red-500" : "text-gray-400"}`}>
+                        {(shop.diff_silver ?? 0) > 0 ? "+" : ""}PKR {fmt(shop.diff_silver ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* BUY Prices Section */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-3 flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-blue-400 inline-block" />
+              Buy Prices (Customer Sells to Shop)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* 24K Gold BUY */}
+              <div className="bg-linear-to-br from-blue-50 to-sky-100 border border-blue-200 rounded-2xl p-4">
+                <p className="text-xs font-bold text-blue-700 uppercase tracking-widest mb-2">24K Gold</p>
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-2xl font-black text-gray-900">
+                      PKR {fmt(buyPrice24k)}
+                    </p>
+                    <p className="text-xs text-gray-400">Buy price / tola</p>
+                  </div>
+                  <div className="pt-2 border-t border-blue-200/50 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Live rate</span>
+                      <span className="font-semibold text-gray-700">PKR {fmt(gold?.basePricePerTolaPKR)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Difference</span>
+                      <span className={`font-semibold ${(shop.buy_diff_24k ?? 0) < 0 ? "text-red-500" : (shop.buy_diff_24k ?? 0) > 0 ? "text-emerald-600" : "text-gray-400"}`}>
+                        {(shop.buy_diff_24k ?? 0) > 0 ? "+" : ""}PKR {fmt(shop.buy_diff_24k ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 23.85K Gold BUY */}
+              <div className="bg-linear-to-br from-sky-50 to-blue-100 border border-sky-200 rounded-2xl p-4">
+                <p className="text-xs font-bold text-sky-700 uppercase tracking-widest mb-2">23.85K Gold</p>
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-2xl font-black text-gray-900">
+                      PKR {fmt(buyPrice2385k)}
+                    </p>
+                    <p className="text-xs text-gray-400">Buy price / tola</p>
+                  </div>
+                  <div className="pt-2 border-t border-sky-200/50 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Live rate</span>
+                      <span className="font-semibold text-gray-700">PKR {fmt(base2385)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Difference</span>
+                      <span className={`font-semibold ${(shop.buy_diff_2385k ?? 0) < 0 ? "text-red-500" : (shop.buy_diff_2385k ?? 0) > 0 ? "text-emerald-600" : "text-gray-400"}`}>
+                        {(shop.buy_diff_2385k ?? 0) > 0 ? "+" : ""}PKR {fmt(shop.buy_diff_2385k ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Silver BUY */}
+              <div className="bg-linear-to-br from-cyan-50 to-blue-50 border border-cyan-200 rounded-2xl p-4">
+                <p className="text-xs font-bold text-cyan-700 uppercase tracking-widest mb-2">Silver 999</p>
+                <div className="space-y-2">
+                  <div>
+                    <p className="text-2xl font-black text-gray-900">
+                      PKR {fmt(buyPriceSilver)}
+                    </p>
+                    <p className="text-xs text-gray-400">Buy price / tola</p>
+                  </div>
+                  <div className="pt-2 border-t border-cyan-200/50 space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Live rate</span>
+                      <span className="font-semibold text-gray-700">PKR {fmt(silver?.basePricePerTolaPKR)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Difference</span>
+                      <span className={`font-semibold ${(shop.buy_diff_silver ?? 0) < 0 ? "text-red-500" : (shop.buy_diff_silver ?? 0) > 0 ? "text-emerald-600" : "text-gray-400"}`}>
+                        {(shop.buy_diff_silver ?? 0) > 0 ? "+" : ""}PKR {fmt(shop.buy_diff_silver ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Currency rates for this shop - SELL & BUY */}
+          {Object.keys(currencies).length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Sell Rates */}
+              <div className="bg-amber-50/30 border border-amber-100 rounded-2xl p-4">
+                <p className="text-xs font-bold text-amber-700 uppercase tracking-widest mb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  Currency Sell Rates
+                </p>
+                <div className="space-y-2">
+                  {Object.entries(currencies).map(([code, info]) => {
+                    const meta = CURRENCY_META[code];
+                    const sellRate = info?.adjustedRate ?? info?.rate ?? null;
+                    const sellDiff = info?.difference ?? 0;
+                    
+                    return (
+                      <div key={`sell-${code}`} className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base leading-none">{meta?.flag ?? "🌐"}</span>
+                          <span className="font-bold text-gray-700">{code}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-mono font-bold text-gray-900">
+                            {sellRate != null ? `PKR ${fmt(sellRate, 2)}` : "—"}
+                          </span>
+                          {sellDiff !== 0 && (
+                            <span className={`ml-2 text-[10px] font-bold ${sellDiff > 0 ? "text-emerald-600" : "text-red-500"}`}>
+                              ({sellDiff > 0 ? "+" : ""}{fmt(sellDiff, 2)})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Buy Rates */}
+              <div className="bg-blue-50/30 border border-blue-100 rounded-2xl p-4">
+                <p className="text-xs font-bold text-blue-700 uppercase tracking-widest mb-3 flex items-center gap-2">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+                  Currency Buy Rates
+                </p>
+                <div className="space-y-2">
+                  {Object.entries(currencies).map(([code, info]) => {
+                    const meta = CURRENCY_META[code];
+                    const buyRate = info?.buyRate ?? null;
+                    const buyDiff = info?.buy_difference ?? 0;
+                    
+                    return (
+                      <div key={`buy-${code}`} className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base leading-none">{meta?.flag ?? "🌐"}</span>
+                          <span className="font-bold text-gray-700">{code}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="font-mono font-bold text-gray-900">
+                            {buyRate != null ? `PKR ${fmt(buyRate, 2)}` : "—"}
+                          </span>
+                          {buyDiff !== 0 && (
+                            <span className={`ml-2 text-[10px] font-bold ${buyDiff < 0 ? "text-red-500" : "text-emerald-600"}`}>
+                              ({buyDiff > 0 ? "+" : ""}{fmt(buyDiff, 2)})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Analytics quick view */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-gray-50 rounded-xl p-3 text-center">
+              <p className="text-lg font-black text-gray-900">{shop.totalSales != null ? `PKR ${fmt(shop.totalSales)}` : "—"}</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Sales</p>
+            </div>
+            <div className="bg-gray-50 rounded-xl p-3 text-center">
+              <p className="text-lg font-black text-gray-900">{shop.totalPurchases != null ? `PKR ${fmt(shop.totalPurchases)}` : "—"}</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Purchases</p>
+            </div>
+            <div className="bg-gray-50 rounded-xl p-3 text-center">
+              <p className="text-lg font-black text-gray-900">{shop.salesCount ?? "—"}</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Sales Orders</p>
+            </div>
+            <div className="bg-gray-50 rounded-xl p-3 text-center">
+              <p className="text-lg font-black text-gray-900">{shop.purchasesCount ?? "—"}</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Purchase Orders</p>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -240,7 +649,7 @@ export default function Dashboard() {
   const gold   = livePrices?.gold;
   const silver = livePrices?.silver;
 
-  // Currencies — backend sends livePrices.currencies.adjusted map
+  // Currencies — backend sends livePrices.currencies.adjusted map with both sell and buy rates
   const currencies = livePrices?.currencies?.adjusted ?? livePrices?.currencies ?? {};
 
   const activeShops   = shops?.filter((s) => s.isActive)?.length ?? 0;
@@ -258,6 +667,19 @@ export default function Dashboard() {
     GBP: { flag: "🇬🇧", symbol: "£",   name: "British Pound" },
   };
 
+  // Helper to safely parse currency data
+  const getCurrencyRate = (code, type = 'sell') => {
+    const info = currencies[code];
+    if (!info) return null;
+    return type === 'sell' ? (info.adjustedRate ?? info.rate ?? null) : (info.buyRate ?? null);
+  };
+
+  const getCurrencyDiff = (code, type = 'sell') => {
+    const info = currencies[code];
+    if (!info) return 0;
+    return type === 'sell' ? (info.difference ?? 0) : (info.buy_difference ?? 0);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50/50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -267,7 +689,7 @@ export default function Dashboard() {
           <div>
             <h1 className="text-3xl font-black text-gray-900 tracking-tight">Dashboard</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Live market overview · Your shop prices · All in one place
+              Live market overview · Your shop prices (sell & buy) · All in one place
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -323,11 +745,14 @@ export default function Dashboard() {
           />
         </div>
 
-        {/* ── Price hero cards ── */}
+        {/* ── SELL Price hero cards ── */}
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Your Shop Prices (Live + Markup)</p>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-2 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+            Your Shop Sell Prices (Customer Buys)
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-            <PriceHeroCard
+            <PriceHeroCardSell
               label="Gold 24 Karat"
               myPrice={gold?.myPrice_24k}
               basePrice={gold?.basePricePerTolaPKR}
@@ -340,7 +765,7 @@ export default function Dashboard() {
               iconColor="text-yellow-600"
               delay={0}
             />
-            <PriceHeroCard
+            <PriceHeroCardSell
               label="Gold 23.85 Karat"
               myPrice={gold?.myPrice_2385k}
               basePrice={gold?.base2385PerTolaPKR ?? (gold?.basePricePerTolaPKR != null ? Math.round(gold.basePricePerTolaPKR * (23.85 / 24)) : null)}
@@ -353,7 +778,7 @@ export default function Dashboard() {
               iconColor="text-amber-600"
               delay={80}
             />
-            <PriceHeroCard
+            <PriceHeroCardSell
               label="Silver 999"
               myPrice={silver?.myPrice ?? silver?.basePricePerTolaPKR}
               basePrice={silver?.basePricePerTolaPKR}
@@ -369,19 +794,68 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* ── Currency rates + Shops overview ── */}
+        {/* ── BUY Price hero cards ── */}
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-2 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-blue-400 inline-block" />
+            Your Shop Buy Prices (Customer Sells to You)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+            <PriceHeroCardBuy
+              label="Gold 24 Karat"
+              myPrice={gold?.myBuyPrice_24k}
+              basePrice={gold?.basePricePerTolaPKR}
+              diff={gold?.buy_diff_24k}
+              usdOz={gold?.priceUSD}
+              accentFrom="from-blue-50"
+              accentTo="to-sky-100"
+              borderColor="border-blue-200"
+              icon={<IconGold />}
+              iconColor="text-blue-600"
+              delay={0}
+            />
+            <PriceHeroCardBuy
+              label="Gold 23.85 Karat"
+              myPrice={gold?.myBuyPrice_2385k}
+              basePrice={gold?.base2385PerTolaPKR ?? (gold?.basePricePerTolaPKR != null ? Math.round(gold.basePricePerTolaPKR * (23.85 / 24)) : null)}
+              diff={gold?.buy_diff_2385k}
+              usdOz={gold?.priceUSD != null ? gold.priceUSD * (23.85 / 24) : null}
+              accentFrom="from-sky-50"
+              accentTo="to-blue-100"
+              borderColor="border-sky-200"
+              icon={<IconGold />}
+              iconColor="text-sky-600"
+              delay={80}
+            />
+            <PriceHeroCardBuy
+              label="Silver 999"
+              myPrice={silver?.myBuyPrice ?? silver?.basePricePerTolaPKR}
+              basePrice={silver?.basePricePerTolaPKR}
+              diff={silver?.buy_diff_silver}
+              usdOz={silver?.priceUSD}
+              accentFrom="from-cyan-50"
+              accentTo="to-blue-50"
+              borderColor="border-cyan-200"
+              icon={<IconSilver />}
+              iconColor="text-cyan-500"
+              delay={160}
+            />
+          </div>
+        </div>
+
+        {/* ── Currency rates SELL & BUY + Shops overview ── */}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
-          {/* Currency rates */}
+          {/* Currency rates — SELL */}
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="px-6 py-5 border-b border-gray-50 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 p-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 p-2">
                   <IconCurrency />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">Currency Rates</h3>
-                  <p className="text-xs text-gray-400">Your adjusted rates (PKR)</p>
+                  <h3 className="text-sm font-bold text-gray-900">Currency Sell Rates</h3>
+                  <p className="text-xs text-gray-400">Customer buys foreign currency</p>
                 </div>
               </div>
             </div>
@@ -389,15 +863,14 @@ export default function Dashboard() {
               {Object.entries(currencies).length > 0 ? (
                 Object.entries(currencies).map(([code, info]) => {
                   const meta = CURRENCY_META[code];
-                  const rate = info?.adjustedRate ?? info?.rate ?? null;
-                  const diff = info?.difference ?? 0;
-                  // Gold price in this currency
+                  const rate = getCurrencyRate(code, 'sell');
+                  const diff = getCurrencyDiff(code, 'sell');
                   const goldInCurr = gold?.myPrice_24k != null && rate
                     ? gold.myPrice_24k / rate
                     : null;
 
                   return (
-                    <div key={code} className="flex items-center justify-between px-6 py-3.5 hover:bg-gray-50/70 transition-colors">
+                    <div key={`sell-${code}`} className="flex items-center justify-between px-6 py-3.5 hover:bg-amber-50/30 transition-colors">
                       <div className="flex items-center gap-3">
                         <span className="text-xl leading-none">{meta?.flag ?? "🌐"}</span>
                         <div>
@@ -431,97 +904,79 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Shops overview */}
+          {/* Currency rates — BUY */}
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
             <div className="px-6 py-5 border-b border-gray-50 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 p-2">
-                  <IconShop />
+                <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 p-2">
+                  <IconCurrency />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-gray-900">Shops Overview</h3>
-                  <p className="text-xs text-gray-400">{shops?.length ?? 0} shops registered</p>
+                  <h3 className="text-sm font-bold text-gray-900">Currency Buy Rates</h3>
+                  <p className="text-xs text-gray-400">Customer sells foreign currency to you</p>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <span className="flex items-center gap-1 text-emerald-600 font-semibold">
-                  <IconDot />{activeShops} active
-                </span>
-                {inactiveShops > 0 && (
-                  <span className="flex items-center gap-1 text-red-400 font-semibold">
-                    <IconDot />{inactiveShops} off
-                  </span>
-                )}
               </div>
             </div>
+            <div className="divide-y divide-gray-50">
+              {Object.entries(currencies).length > 0 ? (
+                Object.entries(currencies).map(([code, info]) => {
+                  const meta = CURRENCY_META[code];
+                  const rate = getCurrencyRate(code, 'buy');
+                  const diff = getCurrencyDiff(code, 'buy');
+                  const goldInCurr = gold?.myBuyPrice_24k != null && rate
+                    ? gold.myBuyPrice_24k / rate
+                    : null;
 
-            <div className="divide-y divide-gray-50 max-h-80 overflow-y-auto">
-              {shops?.length > 0 ? (
-                shops.map((shop) => (
-                  <div key={shop.id} className="flex items-center justify-between px-6 py-3.5 hover:bg-gray-50/70 transition-colors">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* Shop avatar */}
-                      {shop.shopLogo ? (
-                        <img src={shop.shopLogo} alt={shop.shopName} className="w-9 h-9 rounded-xl object-cover shrink-0 border border-gray-100" />
-                      ) : (
-                        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-100 to-yellow-200 flex items-center justify-center shrink-0">
-                          <span className="text-amber-700 font-black text-sm">
-                            {shop.shopName?.charAt(0)?.toUpperCase() ?? "S"}
-                          </span>
+                  return (
+                    <div key={`buy-${code}`} className="flex items-center justify-between px-6 py-3.5 hover:bg-blue-50/30 transition-colors">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xl leading-none">{meta?.flag ?? "🌐"}</span>
+                        <div>
+                          <p className="text-sm font-bold text-gray-900">{code}</p>
+                          <p className="text-xs text-gray-400">{meta?.name ?? code}</p>
                         </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-gray-900 truncate">{shop.shopName}</p>
-                        <p className="text-xs text-gray-400 leading-relaxed">
-  <span>24K: </span>
-  <span className={`font-semibold ${shop.diff_24k > 0 ? "text-emerald-600" : shop.diff_24k < 0 ? "text-red-500" : "text-gray-400"}`}>
-    {shop.diff_24k > 0 ? "+" : ""}{fmt(shop.diff_24k)}
-  </span>
-  <span className="mx-1 text-gray-200">·</span>
-  <span>23.85K: </span>
-  <span className={`font-semibold ${shop.diff_2385k > 0 ? "text-emerald-600" : shop.diff_2385k < 0 ? "text-red-500" : "text-gray-400"}`}>
-    {shop.diff_2385k > 0 ? "+" : ""}{fmt(shop.diff_2385k)}
-  </span>
-  <span className="mx-1 text-gray-200">·</span>
-  <span>Silver: </span>
-  <span className={`font-semibold ${shop.diff_silver > 0 ? "text-emerald-600" : shop.diff_silver < 0 ? "text-red-500" : "text-gray-400"}`}>
-    {shop.diff_silver != null ? (shop.diff_silver > 0 ? "+" : "") + fmt(shop.diff_silver) : "—"}
-  </span>
-</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-bold text-gray-900 font-mono">
+                          {rate != null ? `PKR ${fmt(rate, 2)}` : "—"}
+                        </p>
+                        <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                          {goldInCurr != null && (
+                            <p className="text-xs text-gray-400">
+                              Gold: {meta?.symbol}{fmt(goldInCurr, 2)}/tola
+                            </p>
+                          )}
+                          {diff !== 0 && (
+                            <span className={`text-xs font-bold ${diff < 0 ? "text-red-500" : "text-emerald-600"}`}>
+                              ({diff > 0 ? "+" : ""}{fmt(diff, 2)})
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                    <span className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-bold
-                      ${shop.isActive ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
-                      {shop.isActive ? <IconCheck /> : null}
-                      {shop.isActive ? "Active" : "Inactive"}
-                    </span>
-                  </div>
-                ))
+                  );
+                })
               ) : (
-                <div className="px-6 py-12 text-center">
-                  <div className="w-12 h-12 rounded-2xl bg-gray-50 flex items-center justify-center mx-auto mb-3 text-gray-300 p-3">
-                    <IconShop />
-                  </div>
-                  <p className="text-sm text-gray-400 font-medium">No shops created yet</p>
-                  <p className="text-xs text-gray-300 mt-1">Create your first shop admin to get started</p>
-                </div>
+                <div className="px-6 py-8 text-center text-gray-400 text-sm">No currency data available</div>
               )}
             </div>
           </div>
         </div>
 
-        {/* ── Gold price in all currencies strip ── */}
+
+
+        {/* ── Gold price in all currencies (SELL) ── */}
         {gold?.myPrice_24k != null && Object.keys(currencies).length > 0 && (
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 24K in All Currencies (per tola, at your rates)</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 24K in All Currencies — Sell Rate (per tola)</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {Object.entries(currencies).map(([code, info]) => {
                 const meta   = CURRENCY_META[code];
-                const rate   = info?.adjustedRate ?? info?.rate ?? null;
+                const rate   = getCurrencyRate(code, 'sell');
                 const inFX   = rate && gold.myPrice_24k ? gold.myPrice_24k / rate : null;
                 return (
                   <div key={code}
-                    className="bg-white border border-gray-100 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
+                    className="bg-white border border-amber-100 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
                     <p className="text-2xl leading-none mb-2">{meta?.flag ?? "🌐"}</p>
                     <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
                     <p className="text-base font-black text-gray-900 mt-1.5">
@@ -535,6 +990,99 @@ export default function Dashboard() {
           </div>
         )}
 
+        {/* ── Gold price in all currencies (BUY) ── */}
+        {gold?.myBuyPrice_24k != null && Object.keys(currencies).length > 0 && (
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 24K in All Currencies — Buy Rate (per tola)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {Object.entries(currencies).map(([code, info]) => {
+                const meta   = CURRENCY_META[code];
+                const rate   = getCurrencyRate(code, 'buy');
+                const inFX   = rate && gold.myBuyPrice_24k ? gold.myBuyPrice_24k / rate : null;
+                return (
+                  <div key={code}
+                    className="bg-white border border-blue-100 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
+                    <p className="text-2xl leading-none mb-2">{meta?.flag ?? "🌐"}</p>
+                    <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                    <p className="text-base font-black text-gray-900 mt-1.5">
+                      {meta?.symbol}{inFX != null ? fmt(inFX, 2) : "—"}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+
+{/* ── Shops overview ── */}
+<div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+  <div className="px-6 py-5 border-b border-gray-50 flex items-center justify-between">
+    <div className="flex items-center gap-3">
+      <div className="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 p-2">
+        <IconShop />
+      </div>
+      <div>
+        <h3 className="text-sm font-bold text-gray-900">Shops Overview</h3>
+        <p className="text-xs text-gray-400">{shops?.length ?? 0} shops registered · Click to expand details</p>
+      </div>
+    </div>
+    <div className="flex items-center gap-2 text-xs">
+      <span className="flex items-center gap-1 text-emerald-600 font-semibold">
+        <IconDot />{activeShops} active
+      </span>
+      {inactiveShops > 0 && (
+        <span className="flex items-center gap-1 text-red-400 font-semibold">
+          <IconDot />{inactiveShops} off
+        </span>
+      )}
+    </div>
+  </div>
+
+  <div className="divide-y divide-gray-50">
+    {shops?.length > 0 ? (
+      shops.map((shop) => {
+        // Calculate final prices for this shop
+        const final24k = gold?.basePricePerTolaPKR != null 
+          ? gold.basePricePerTolaPKR + (shop.diff_24k ?? 0) 
+          : null;
+        const base2385 = gold?.base2385PerTolaPKR ?? (gold?.basePricePerTolaPKR != null ? Math.round(gold.basePricePerTolaPKR * (23.85 / 24)) : null);
+        const final2385k = base2385 != null 
+          ? base2385 + (shop.diff_2385k ?? 0) 
+          : null;
+        const finalSilver = silver?.basePricePerTolaPKR != null 
+          ? silver.basePricePerTolaPKR + (shop.diff_silver ?? 0) 
+          : null;
+
+        return (
+          <CollapsibleShopCard
+            key={shop.id}
+            shop={shop}
+            final24k={final24k}
+            final2385k={final2385k}
+            finalSilver={finalSilver}
+            base2385={base2385}
+            gold={gold}
+            silver={silver}
+            currencies={currencies}
+            CURRENCY_META={CURRENCY_META}
+            getCurrencyRate={getCurrencyRate}
+            getCurrencyDiff={getCurrencyDiff}
+          />
+        );
+      })
+    ) : (
+      <div className="px-6 py-12 text-center">
+        <div className="w-12 h-12 rounded-2xl bg-gray-50 flex items-center justify-center mx-auto mb-3 text-gray-300 p-3">
+          <IconShop />
+        </div>
+        <p className="text-sm text-gray-400 font-medium">No shops created yet</p>
+        <p className="text-xs text-gray-300 mt-1">Create your first shop admin to get started</p>
+      </div>
+    )}
+  </div>
+</div>
         {/* ── Footer timestamp ── */}
         <div className="flex items-center justify-between pt-2 border-t border-gray-100">
           <p className="text-xs text-gray-400">

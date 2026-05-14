@@ -16,6 +16,7 @@ import {
   getNotifications,
   markNotificationRead,
   getWhatsAppContact,
+  getProfile,  
 } from '../controllers/customerController.js';
 
 const router = express.Router();
@@ -25,6 +26,7 @@ router.post('/register', authLimiter, validateRegister, register);
 
 // Protected — any logged-in customer
 router.use(protect);
+router.get('/profile', getProfile);
 router.put('/profile', updateProfile);
 router.get('/notifications', getNotifications);
 router.put('/notifications/:id/read', markNotificationRead);

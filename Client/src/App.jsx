@@ -16,6 +16,11 @@ import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
 import NotFound from "./pages/NotFound";
 
+// Home & public pages
+import HomePage from "./pages/home/HomePage";
+import RegisterPage from "./pages/auth/RegisterPage";
+import ShopDetailPage from "./pages/home/ShopDetailPage";
+
 // Super Admin Pages
 import Dashboard from "./pages/Super_Admin_Dashboard/Dashboard";
 import PriceManagement from "./pages/Super_Admin_Dashboard/PriceManagement";
@@ -42,42 +47,32 @@ function App() {
     <Router>
       <AuthProvider>
         <Routes>
-          {/* Public Routes */}
+          {/* ─── Public Routes ──────────────────────────────── */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/shops/:id" element={<ShopDetailPage />} />
+
+          {/* Auth */}
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route
-            path="/reset-password/:token"
-            element={<ResetPassword />}
-          />
+          <Route path="/reset-password/:token" element={<ResetPassword />} />
 
-          {/* Super Admin Routes */}
+          {/* ─── Super Admin Routes ─────────────────────────── */}
           <Route element={<ProtectedRoute requiredRole="super_admin" />}>
             <Route element={<Layout />}>
               <Route path="/super-admin" element={<Dashboard />} />
-              <Route
-                path="/super-admin/prices"
-                element={<PriceManagement />}
-              />
-              <Route
-                path="/super-admin/admins"
-                element={<AdminManagement />}
-              />
-              <Route
-                path="/super-admin/analytics"
-                element={<Analytics />}
-              />
+              <Route path="/super-admin/prices" element={<PriceManagement />} />
+              <Route path="/super-admin/admins" element={<AdminManagement />} />
+              <Route path="/super-admin/analytics" element={<Analytics />} />
               <Route path="/super-admin/orders" element={<Orders />} />
               <Route path="/super-admin/customers" element={<Customers />} />
               <Route path="/super-admin/media" element={<Media />} />
-              <Route
-                path="/super-admin/notifications"
-                element={<Notifications />}
-              />
+              <Route path="/super-admin/notifications" element={<Notifications />} />
               <Route path="/super-admin/profile" element={<Profile />} />
             </Route>
           </Route>
 
-          {/* Admin Routes */}
+          {/* ─── Admin Routes ───────────────────────────────── */}
           <Route element={<ProtectedRoute requiredRole="admin" />}>
             <Route element={<AdminLayout />}>
               <Route path="/admin" element={<AdminDashboard />} />
@@ -86,16 +81,13 @@ function App() {
               <Route path="/admin/customers" element={<AdminCustomers />} />
               <Route path="/admin/pictures" element={<AdminPictures />} />
               <Route path="/admin/analytics" element={<AdminAnalytics />} />
-              <Route
-                path="/admin/notifications"
-                element={<AdminNotifications />}
-              />
+              <Route path="/admin/notifications" element={<AdminNotifications />} />
               <Route path="/admin/profile" element={<AdminProfile />} />
             </Route>
           </Route>
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          {/* 404 */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </AuthProvider>
     </Router>

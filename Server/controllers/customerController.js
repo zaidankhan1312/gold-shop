@@ -25,46 +25,70 @@ export const register = async (req, res) => {
     const existingCustomer = await Customer.findOne({ email });
     if (existingCustomer) return res.status(400).json({ message: 'Email already registered' });
 
+    // ✅ Create the customer immediately with active/approved status
     const customer = await Customer.create({
-      name, email, password,
+      name,
+      email,
+      password,
       phoneNumber,
       whatsappNumber: whatsappNumber || phoneNumber,
       address: address || null,
       city: city || null,
-      isActive: false,
-      status: 'pending',
+      isActive: true,          // account active right away
+      status: 'approved',      // no admin approval needed
     });
 
-    // Notify all active admins
-    const admins = await Admin.find({ isActive: true });
-    const notifs = admins.map(a => ({
-      userId: a._id,
-      userModel: 'Admin',
-      title: 'New Customer Registration',
-      message: `${name} (${phoneNumber}) has registered and awaits approval.`,
-      type: 'customer_approval',
-      data: { customerId: customer._id, customerName: name, phone: phoneNumber },
-    }));
-    if (notifs.length) await Notification.insertMany(notifs);
+    // ── Notifications (non‑critical) ──
+    // We try to send them, but if they fail the user is still registered.
+    try {
+      const admins = await Admin.find({ isActive: true });
+      const notifs = admins.map(a => ({
+        userId: a._id,
+        userModel: 'Admin',
+        title: 'New Customer Registered',
+        message: `${name} (${phoneNumber}) from ${city || 'Unknown city'} has registered.\nEmail: ${email}\nWhatsApp: ${whatsappNumber || phoneNumber}\nAddress: ${address || '—'}`,
+        type: 'customer_registration',
+        data: {
+          customerId: customer._id,
+          customerName: name,
+          email,
+          phone: phoneNumber,
+          city,
+          address,
+        },
+      }));
+      if (notifs.length) await Notification.insertMany(notifs);
 
-    // Notify super admins
-    const superAdmins = await SuperAdmin.find({ isActive: true });
-    const saNotifs = superAdmins.map(sa => ({
-      userId: sa._id,
-      userModel: 'SuperAdmin',
-      title: 'New Customer Registration',
-      message: `${name} registered from ${city || 'Unknown city'}.`,
-      type: 'customer_approval',
-      data: { customerId: customer._id },
-    }));
-    if (saNotifs.length) await Notification.insertMany(saNotifs);
+      const superAdmins = await SuperAdmin.find({ isActive: true });
+      const saNotifs = superAdmins.map(sa => ({
+        userId: sa._id,
+        userModel: 'SuperAdmin',
+        title: 'New Customer Registered',
+        message: `${name} registered from ${city || 'Unknown city'}. Email: ${email}, Phone: ${phoneNumber}`,
+        type: 'customer_registration',
+        data: { customerId: customer._id },
+      }));
+      if (saNotifs.length) await Notification.insertMany(saNotifs);
+    } catch (notifError) {
+      // Log the error so you know notifications didn't go out,
+      // but don't fail the whole request.
+      console.error('Failed to send registration notifications:', notifError);
+    }
 
+    // ✅ Always return success – the account is ready
     res.status(201).json({
       success: true,
-      message: 'Registration successful! Please wait for admin approval.',
-      customer: { id: customer._id, name: customer.name, email: customer.email, status: customer.status },
+      message: 'Registration successful! You can now log in.',
+      customer: {
+        id: customer._id,
+        name: customer.name,
+        email: customer.email,
+        status: customer.status,
+      },
     });
   } catch (error) {
+    // This only catches errors that happen *before* the customer is created
+    // (like duplicate email, validation, etc.)
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -315,18 +339,43 @@ export const updateProfile = async (req, res) => {
     const { name, phoneNumber, whatsappNumber, address, city } = req.body;
     const customer = await Customer.findById(req.user.id);
 
-    if (name) customer.name = name;
-    if (phoneNumber) customer.phoneNumber = phoneNumber;
-    if (whatsappNumber) customer.whatsappNumber = whatsappNumber;
-    if (address) customer.address = address;
-    if (city) customer.city = city;
+    if (!customer) {
+      return res.status(404).json({ message: 'Customer not found' });
+    }
+
+    // Update fields only if they are present (including empty strings)
+    if (name !== undefined)            customer.name            = name.trim();
+    if (phoneNumber !== undefined)     customer.phoneNumber     = phoneNumber.trim();
+    if (whatsappNumber !== undefined)  customer.whatsappNumber  = whatsappNumber.trim();
+    if (address !== undefined)         customer.address         = address.trim();
+    if (city !== undefined)            customer.city            = city.trim();   // ✅ now updates even if empty
+
     await customer.save();
 
     res.status(200).json({
       success: true,
       message: 'Profile updated',
-      customer: { name: customer.name, email: customer.email, phoneNumber: customer.phoneNumber, whatsappNumber: customer.whatsappNumber, address: customer.address, city: customer.city },
+      customer: {
+        name: customer.name,
+        email: customer.email,
+        phoneNumber: customer.phoneNumber,
+        whatsappNumber: customer.whatsappNumber,
+        address: customer.address,
+        city: customer.city,
+      },
     });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── GET PROFILE ───────────────────────────────────────────
+export const getProfile = async (req, res) => {
+  try {
+    const customer = await Customer.findById(req.user.id).select('-password');
+    if (!customer) return res.status(404).json({ message: 'Customer not found' });
+
+    res.status(200).json({ success: true, customer });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }

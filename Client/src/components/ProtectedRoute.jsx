@@ -20,9 +20,9 @@ export default function ProtectedRoute({ requiredRole }) {
     if (user.role === 'admin') {
       return <Navigate to="/admin" replace />;
     }
-    if (user.role === 'customer') {
-      return <Navigate to="/customer" replace />;
-    }
+   if (user.role === 'customer') {
+  return <Navigate to="/" replace />;   // ← was /customer
+}
     return <Navigate to="/login" replace />;
   }
   

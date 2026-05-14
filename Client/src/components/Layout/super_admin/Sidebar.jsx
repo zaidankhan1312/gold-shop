@@ -36,20 +36,20 @@ export default function Sidebar({ collapsed: controlledCollapsed, onCollapsedCha
         h-screen max-h-screen
         border-r border-white/8
         transition-all duration-300 ease-in-out
-        ${collapsed ? 'w-[68px]' : 'w-60'}
+        ${collapsed ? 'w-17' : 'w-60'}
       `}
     >
 
       {/* ── HEADER ────────────────────────────────────────────────── */}
       <div className={`
         shrink-0 h-16 flex items-center gap-2 px-3
-        border-b border-white/[0.08] py-8
+        border-b border-white/8 py-8
         ${collapsed ? 'justify-center' : 'justify-between'}
       `}>
 
         {/* Logo + wordmark */}
         <div className={`flex items-center gap-3 min-w-0 overflow-hidden ${collapsed ? 'w-full justify-center' : ''}`}>
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center shrink-0 shadow-lg shadow-amber-900/50">
+          <div className="w-9 h-9 rounded-xl bg-linear-to-br from-amber-400 to-yellow-600 flex items-center justify-center shrink-0 shadow-lg shadow-amber-900/50">
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
             </svg>
@@ -70,8 +70,8 @@ export default function Sidebar({ collapsed: controlledCollapsed, onCollapsedCha
             className="
               shrink-0 w-8 h-8 flex items-center justify-center rounded-lg
               text-white/60 hover:text-white
-              bg-white/[0.06] hover:bg-white/[0.12]
-              border border-white/[0.08] hover:border-white/20
+              bg-white/6 hover:bg-white/12
+              border border-white/8 hover:border-white/20
               transition-all duration-150
             "
           >
@@ -132,7 +132,7 @@ export default function Sidebar({ collapsed: controlledCollapsed, onCollapsedCha
             {({ isActive }) => (
               <>
                 {collapsed && isActive && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-r-full bg-amber-400" />
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.75 h-6 rounded-r-full bg-amber-400" />
                 )}
 
                 <div className={`
@@ -140,10 +140,10 @@ export default function Sidebar({ collapsed: controlledCollapsed, onCollapsedCha
                   transition-all duration-150
                   ${isActive
                     ? 'bg-amber-500/25 shadow shadow-amber-900/40'
-                    : 'bg-white/[0.06] group-hover:bg-white/[0.10]'
+                    : 'bg-white/6 group-hover:bg-white/10'
                   }
                 `}>
-                  <Icon className={`w-[18px] h-[18px] ${isActive ? 'text-amber-300' : 'text-white/70 group-hover:text-white'}`} />
+                  <Icon className={`w-4.5 h-4.5 ${isActive ? 'text-amber-300' : 'text-white/70 group-hover:text-white'}`} />
                 </div>
 
                 {!collapsed && (
@@ -161,20 +161,20 @@ export default function Sidebar({ collapsed: controlledCollapsed, onCollapsedCha
 
       {/* ── FOOTER ────────────────────────────────────────────────── */}
       <div className={`
-        shrink-0 border-t border-white/[0.08] px-3 py-3
+        shrink-0 border-t border-white/8 px-3 py-3
         ${collapsed ? 'flex justify-center' : ''}
       `}>
         {collapsed ? (
           <div
             title="Super Admin — System Manager"
-            className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center shadow shadow-amber-900/40"
+            className="w-9 h-9 rounded-xl bg-linear-to-br from-amber-400 to-yellow-600 flex items-center justify-center shadow shadow-amber-900/40"
           >
-            <HiOutlineUser className="w-[18px] h-[18px] text-white" />
+            <HiOutlineUser className="w-4.5 h-4.5 text-white" />
           </div>
         ) : (
-          <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08]">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center shrink-0 shadow shadow-amber-900/40">
-              <HiOutlineUser className="w-[18px] h-[18px] text-white" />
+          <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/5 border border-white/8">
+            <div className="w-9 h-9 rounded-xl bg-linear-to-br from-amber-400 to-yellow-600 flex items-center justify-center shrink-0 shadow shadow-amber-900/40">
+              <HiOutlineUser className="w-4.5 h-4.5 text-white" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-white/80 truncate leading-tight">Super Admin</p>

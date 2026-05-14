@@ -31,7 +31,7 @@ export default function Login() {
       } else if (userData.role === "admin") {
         navigate("/admin");
       } else if (userData.role === "customer") {
-        navigate("/customer");
+        navigate("/");
       } else {
         navigate("/");
       }

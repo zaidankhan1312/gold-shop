@@ -87,8 +87,10 @@ export const getDashboard = async (req, res) => {
         shopName: admin.shopName,
         shopLogo: admin.shopLogo,
         phoneNumber: admin.phoneNumber,
+        whatsappNumber: admin.whatsappNumber,
         address: admin.address,
-      },
+  city: admin.city,
+},
       stats: { pendingOrders, pendingCustomers, totalCustomers, totalOrders },
     });
   } catch (error) {

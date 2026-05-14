@@ -84,7 +84,7 @@ function App() {
               <Route path="/admin/prices" element={<AdminPrices />} />
               <Route path="/admin/orders" element={<AdminOrders />} />
               <Route path="/admin/customers" element={<AdminCustomers />} />
-              <Route path="/admin/pictures" element={<AdminPictures />} />
+              <Route path="/admin/media" element={<AdminPictures />} />
               <Route path="/admin/analytics" element={<AdminAnalytics />} />
               <Route
                 path="/admin/notifications"

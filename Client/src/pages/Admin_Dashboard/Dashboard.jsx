@@ -302,48 +302,49 @@ export default function AdminDashboard() {
         </div>
 
         {/* Shop Info */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-50">
-            <h3 className="text-sm font-bold text-gray-900">Shop Information</h3>
-            <p className="text-xs text-gray-400">Your shop details</p>
-          </div>
-          <div className="p-5 space-y-4">
-            <div className="flex items-center gap-4">
-              {shopInfo?.shopLogo ? (
-                <img src={shopInfo.shopLogo} alt={shopInfo.shopName} className="w-16 h-16 rounded-xl object-cover border border-gray-100" />
-              ) : (
-                <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-amber-100 to-yellow-200 flex items-center justify-center">
-                  <span className="text-amber-700 font-black text-2xl">
-                    {shopInfo?.shopName?.charAt(0)?.toUpperCase() ?? 'S'}
-                  </span>
-                </div>
-              )}
-              <div>
-                <p className="text-lg font-bold text-gray-900">{shopInfo?.shopName}</p>
-                {shopInfo?.phoneNumber && <p className="text-sm text-gray-500">{shopInfo.phoneNumber}</p>}
-                {shopInfo?.address && <p className="text-xs text-gray-400">{shopInfo.address}</p>}
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-gray-100">
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">Your Price Markups</p>
-              <div className="space-y-2">
-                {[
-                  { label: 'Gold 24K', val: gold?.diff_24k },
-                  { label: 'Gold 23.85K', val: gold?.diff_2385k },
-                  { label: 'Silver 999', val: silver?.diff_silver },
-                ].map(({ label, val }) => (
-                  <div key={label} className="flex justify-between text-sm">
-                    <span className="text-gray-500">{label}:</span>
-                    <span className={`font-semibold ${val > 0 ? 'text-emerald-600' : val < 0 ? 'text-red-500' : 'text-gray-500'}`}>
-                      {val > 0 ? '+' : ''}{fmt(val)} PKR/tola
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+<div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+  <div className="px-5 py-4 border-b border-gray-50">
+    <h3 className="text-sm font-bold text-gray-900">Shop Information</h3>
+    <p className="text-xs text-gray-400">Your shop details</p>
+  </div>
+  <div className="p-5 space-y-4">
+    <div className="flex items-center gap-4">
+      {shopInfo?.shopLogo ? (
+        <img src={shopInfo.shopLogo} alt={shopInfo.shopName} className="w-16 h-16 rounded-xl object-cover border border-gray-100" />
+      ) : (
+        <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-amber-100 to-yellow-200 flex items-center justify-center">
+          <span className="text-amber-700 font-black text-2xl">
+            {shopInfo?.shopName?.charAt(0)?.toUpperCase() ?? 'S'}
+          </span>
         </div>
+      )}
+      <div>
+        <p className="text-lg font-bold text-gray-900">{shopInfo?.shopName}</p>
+        {shopInfo?.phoneNumber && <p className="text-sm text-gray-500">📞 {shopInfo.phoneNumber}</p>}
+        {shopInfo?.whatsappNumber && <p className="text-sm text-green-600">💬 {shopInfo.whatsappNumber}</p>}
+        {shopInfo?.address && <p className="text-xs text-gray-400">📍 {shopInfo.address}</p>}
+      </div>
+    </div>
+
+    <div className="pt-4 border-t border-gray-100">
+      <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">Your Price Markups</p>
+      <div className="space-y-2">
+        {[
+          { label: 'Gold 24K', val: gold?.diff_24k },
+          { label: 'Gold 23.85K', val: gold?.diff_2385k },
+          { label: 'Silver 999', val: silver?.diff_silver },
+        ].map(({ label, val }) => (
+          <div key={label} className="flex justify-between text-sm">
+            <span className="text-gray-500">{label}:</span>
+            <span className={`font-semibold ${val > 0 ? 'text-emerald-600' : val < 0 ? 'text-red-500' : 'text-gray-500'}`}>
+              {val > 0 ? '+' : ''}{fmt(val)} PKR/tola
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+</div>
       </div>
 
       {/* Gold in all currencies strip */}

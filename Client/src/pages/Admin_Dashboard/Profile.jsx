@@ -300,7 +300,7 @@ export default function AdminProfile() {
                 <HiOutlinePhone className="absolute left-3 top-3 text-gray-400" />
                 <input
                   type="tel"
-                  value={profileForm.phoneNumber}
+                  value={profileForm.phoneNumber || ''}
                   onChange={(e) => setProfileForm(f => ({ ...f, phoneNumber: e.target.value }))}
                   className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-amber-400 focus:outline-none"
                   placeholder="+92 300 1234567"
@@ -313,7 +313,7 @@ export default function AdminProfile() {
                 <HiOutlinePhone className="absolute left-3 top-3 text-green-500" />
                 <input
                   type="tel"
-                  value={profileForm.whatsappNumber}
+                  value={profileForm.whatsappNumber || ''}
                   onChange={(e) => setProfileForm(f => ({ ...f, whatsappNumber: e.target.value }))}
                   className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-amber-400 focus:outline-none"
                   placeholder="+92 300 1234567"
@@ -330,7 +330,7 @@ export default function AdminProfile() {
                 <HiOutlineLocationMarker className="absolute left-3 top-3 text-gray-400" />
                 <input
                   type="text"
-                  value={profileForm.address}
+                  value={profileForm.address || ''}
                   onChange={(e) => setProfileForm(f => ({ ...f, address: e.target.value }))}
                   className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-amber-400 focus:outline-none"
                   placeholder="Shop #12, Gold Market"
@@ -343,7 +343,7 @@ export default function AdminProfile() {
                 <HiOutlineLocationMarker className="absolute left-3 top-3 text-gray-400" />
                 <input
                   type="text"
-                  value={profileForm.city}
+                  value={profileForm.city || ''}
                   onChange={(e) => setProfileForm(f => ({ ...f, city: e.target.value }))}
                   className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-amber-400 focus:outline-none"
                   placeholder="Karachi"

@@ -30,7 +30,6 @@ export const getDashboard = async (req, res) => {
       Currency.find(),
       Admin.find().select('-password'),
     ]);
-    console.log('SA DASHBOARD currencies:', JSON.stringify(livePrices.currencies, null, 2));
 
     const currencyMap = {};
     currencies.forEach(c => { currencyMap[c.currency] = c; });
@@ -41,7 +40,8 @@ export const getDashboard = async (req, res) => {
 
     // Latest silver diff from Price collection (global SA silver diff)
     const latestSilver = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 });
-    const silverDiff   = latestSilver?.diff_silver ?? 0;
+    const silverDiff     = latestSilver?.diff_silver     ?? 0;
+    const silverBuyDiff  = latestSilver?.buy_diff_silver ?? 0;
 
     res.status(200).json({
       success: true,
@@ -52,22 +52,35 @@ export const getDashboard = async (req, res) => {
           base2385PerTolaPKR:  base2385,
           myPrice_24k:         applyPriceDifference(basePKR_gold, sa.diff_24k),
           myPrice_2385k:       applyPriceDifference(base2385, sa.diff_2385k),
+          myBuyPrice_24k:      applyPriceDifference(basePKR_gold, sa.buy_diff_24k ?? 0),
+          myBuyPrice_2385k:    applyPriceDifference(base2385, sa.buy_diff_2385k ?? 0),
           diff_24k:            sa.diff_24k,
           diff_2385k:          sa.diff_2385k,
+          buy_diff_24k:        sa.buy_diff_24k   ?? 0,
+          buy_diff_2385k:      sa.buy_diff_2385k ?? 0,
         },
         silver: {
           priceUSD:            livePrices.silver.priceUSD,
           basePricePerTolaPKR: basePKR_silver,
           myPrice:             applyPriceDifference(basePKR_silver, silverDiff),
+          myBuyPrice:          applyPriceDifference(basePKR_silver, silverBuyDiff),
           diff_silver:         silverDiff,
+          buy_diff_silver:     silverBuyDiff,
         },
         currencies: {
           live: livePrices.currencies,
           adjusted: Object.fromEntries(
             Object.entries(livePrices.currencies).map(([code, data]) => {
-              const dbCurr = currencyMap[code];
-              const diff   = dbCurr?.difference ?? 0;
-              return [code, { ...data, difference: diff, adjustedRate: data.rate + diff }];
+              const dbCurr     = currencyMap[code];
+              const diff       = dbCurr?.difference     ?? 0;
+              const buyDiff    = dbCurr?.buy_difference ?? 0;
+              return [code, {
+                ...data,
+                difference:    diff,
+                buy_difference: buyDiff,
+                adjustedRate:  data.rate + diff,
+                buyRate:       data.rate + buyDiff,
+              }];
             })
           ),
         },
@@ -79,7 +92,9 @@ export const getDashboard = async (req, res) => {
         shopLogo:       a.shopLogo,
         diff_24k:       a.diff_24k,
         diff_2385k:     a.diff_2385k,
-        diff_silver:    a.diff_silver ?? 0,   // ✅ silver 999 per-shop diff
+        diff_silver:    a.diff_silver    ?? 0,
+        buy_diff_24k:   a.buy_diff_24k   ?? 0,
+        buy_diff_2385k: a.buy_diff_2385k ?? 0,
         isActive:       a.isActive,
         totalSales:     a.totalSales,
         totalPurchases: a.totalPurchases,
@@ -95,11 +110,20 @@ export const getDashboard = async (req, res) => {
 };
 
 // ── SILVER PRICE DIFFERENCE (global — stored in Price collection) ─────────────
+// Now handles both diff_silver (sell) and buy_diff_silver (buy)
 export const updateSilverPriceDifference = async (req, res) => {
   try {
-    const { diff_silver } = req.body;
-    if (diff_silver === undefined || isNaN(Number(diff_silver))) {
+    const { diff_silver, buy_diff_silver } = req.body;
+
+    // At least one must be provided
+    if (diff_silver === undefined && buy_diff_silver === undefined) {
+      return res.status(400).json({ message: 'diff_silver or buy_diff_silver must be provided' });
+    }
+    if (diff_silver !== undefined && isNaN(Number(diff_silver))) {
       return res.status(400).json({ message: 'diff_silver must be a number' });
+    }
+    if (buy_diff_silver !== undefined && isNaN(Number(buy_diff_silver))) {
+      return res.status(400).json({ message: 'buy_diff_silver must be a number' });
     }
 
     const [silverUSD, dollarPKR] = await Promise.all([
@@ -107,38 +131,53 @@ export const updateSilverPriceDifference = async (req, res) => {
       fetchDollarRatePKR(),
     ]);
 
-    const basePKR  = calculatePricePerTola(silverUSD, dollarPKR);
-    const diff     = Number(diff_silver);
-    const adjusted = applyPriceDifference(basePKR, diff);
+    const basePKR = calculatePricePerTola(silverUSD, dollarPKR);
+
+    // Get latest silver record to carry forward unchanged values
+    const latestSilver = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 });
+
+    const sellDiff = diff_silver    !== undefined ? Number(diff_silver)    : (latestSilver?.diff_silver     ?? 0);
+    const buyDiff  = buy_diff_silver !== undefined ? Number(buy_diff_silver) : (latestSilver?.buy_diff_silver ?? 0);
+
+    const adjusted    = applyPriceDifference(basePKR, sellDiff);
+    const adjustedBuy = applyPriceDifference(basePKR, buyDiff);
 
     await Price.create({
-      type:                'silver',
-      originalPriceUSD:    silverUSD,
-      dollarRatePKR:       dollarPKR,
-      basePricePerTolaPKR: basePKR,
-      diff_silver:         diff,
+      type:                 'silver',
+      originalPriceUSD:     silverUSD,
+      dollarRatePKR:        dollarPKR,
+      basePricePerTolaPKR:  basePKR,
+      diff_silver:          sellDiff,
+      buy_diff_silver:      buyDiff,
       adjustedPrice_silver: adjusted,
-      lastUpdatedBy:       req.user.id,
+      adjustedBuyPrice_silver: adjustedBuy,
+      lastUpdatedBy:        req.user.id,
     });
 
     // Notify all active admins
     const admins = await Admin.find({ isActive: true });
+    const notifMsg = diff_silver !== undefined
+      ? `Silver 999 sell price updated. New price: PKR ${adjusted.toLocaleString()}/tola`
+      : `Silver 999 buy price updated. New price: PKR ${adjustedBuy.toLocaleString()}/tola`;
+
     await Notification.insertMany(admins.map(a => ({
       userId:    a._id,
       userModel: 'Admin',
       title:     'Silver Price Updated',
-      message:   `Silver 999 price updated by Super Admin. New price: PKR ${adjusted.toLocaleString()}/tola`,
+      message:   notifMsg,
       type:      'price_update',
-      data:      { diff_silver: diff },
+      data:      { diff_silver: sellDiff, buy_diff_silver: buyDiff },
     })));
 
     res.status(200).json({
       success: true,
       message: 'Silver 999 price difference updated',
       data: {
-        diff_silver:          diff,
-        basePricePerTolaPKR:  basePKR,
-        adjustedPrice_silver: adjusted,
+        diff_silver:             sellDiff,
+        buy_diff_silver:         buyDiff,
+        basePricePerTolaPKR:     basePKR,
+        adjustedPrice_silver:    adjusted,
+        adjustedBuyPrice_silver: adjustedBuy,
       },
     });
   } catch (error) {
@@ -147,14 +186,17 @@ export const updateSilverPriceDifference = async (req, res) => {
   }
 };
 
-// ── GOLD PRICE DIFFERENCE (24K + 23.85K) ─────────────────────────────────────
+// ── GOLD PRICE DIFFERENCE (sell: 24K + 23.85K; buy: buy_24k + buy_2385k) ─────
 export const updatePriceDifference = async (req, res) => {
   try {
-    const { diff_24k, diff_2385k } = req.body;
+    const { diff_24k, diff_2385k, buy_diff_24k, buy_diff_2385k } = req.body;
     const sa = await SuperAdmin.findById(req.user.id);
 
-    if (diff_24k   !== undefined) sa.diff_24k   = Number(diff_24k);
-    if (diff_2385k !== undefined) sa.diff_2385k = Number(diff_2385k);
+    // Apply only the fields that were sent
+    if (diff_24k       !== undefined) sa.diff_24k       = Number(diff_24k);
+    if (diff_2385k     !== undefined) sa.diff_2385k     = Number(diff_2385k);
+    if (buy_diff_24k   !== undefined) sa.buy_diff_24k   = Number(buy_diff_24k);
+    if (buy_diff_2385k !== undefined) sa.buy_diff_2385k = Number(buy_diff_2385k);
     await sa.save();
 
     const [goldUSD, dollarPKR] = await Promise.all([fetchGoldPriceUSD(), fetchDollarRatePKR()]);
@@ -162,36 +204,61 @@ export const updatePriceDifference = async (req, res) => {
     const base2385 = Math.round((basePKR * (23.85 / 24)) * 100) / 100;
 
     await Price.create({
-      type:                'gold',
-      originalPriceUSD:    goldUSD,
-      dollarRatePKR:       dollarPKR,
-      basePricePerTolaPKR: basePKR,
-      diff_24k:            sa.diff_24k,
-      diff_2385k:          sa.diff_2385k,
-      adjustedPrice_24k:   applyPriceDifference(basePKR, sa.diff_24k),
-      adjustedPrice_2385k: applyPriceDifference(base2385, sa.diff_2385k),
-      lastUpdatedBy:       req.user.id,
+      type:                  'gold',
+      originalPriceUSD:      goldUSD,
+      dollarRatePKR:         dollarPKR,
+      basePricePerTolaPKR:   basePKR,
+      diff_24k:              sa.diff_24k,
+      diff_2385k:            sa.diff_2385k,
+      buy_diff_24k:          sa.buy_diff_24k   ?? 0,
+      buy_diff_2385k:        sa.buy_diff_2385k ?? 0,
+      adjustedPrice_24k:     applyPriceDifference(basePKR, sa.diff_24k),
+      adjustedPrice_2385k:   applyPriceDifference(base2385, sa.diff_2385k),
+      adjustedBuyPrice_24k:  applyPriceDifference(basePKR, sa.buy_diff_24k   ?? 0),
+      adjustedBuyPrice_2385k: applyPriceDifference(base2385, sa.buy_diff_2385k ?? 0),
+      lastUpdatedBy:         req.user.id,
     });
 
-    const admins        = await Admin.find({ isActive: true });
-    const adjustedPrice = applyPriceDifference(basePKR, sa.diff_24k);
+    const admins = await Admin.find({ isActive: true });
+
+    // Build notification message based on which price type was updated
+    let notifTitle   = 'Gold Price Updated by Super Admin';
+    let notifMessage = '';
+    if (diff_24k !== undefined || diff_2385k !== undefined) {
+      const adjustedSell = applyPriceDifference(basePKR, sa.diff_24k);
+      notifMessage = `Gold sell price updated. 24K: PKR ${adjustedSell.toLocaleString()}/tola`;
+    } else {
+      const adjustedBuy = applyPriceDifference(basePKR, sa.buy_diff_24k ?? 0);
+      notifTitle   = 'Gold Buy Price Updated by Super Admin';
+      notifMessage = `Gold buy price updated. 24K: PKR ${adjustedBuy.toLocaleString()}/tola`;
+    }
+
     await Notification.insertMany(admins.map(a => ({
       userId:    a._id,
       userModel: 'Admin',
-      title:     'Gold Price Updated by Super Admin',
-      message:   `Gold price updated. 24K: PKR ${adjustedPrice.toLocaleString()}/tola`,
+      title:     notifTitle,
+      message:   notifMessage,
       type:      'price_update',
-      data:      { diff_24k: sa.diff_24k, diff_2385k: sa.diff_2385k },
+      data: {
+        diff_24k:      sa.diff_24k,
+        diff_2385k:    sa.diff_2385k,
+        buy_diff_24k:  sa.buy_diff_24k   ?? 0,
+        buy_diff_2385k: sa.buy_diff_2385k ?? 0,
+      },
     })));
 
     res.status(200).json({
       success: true,
       message: 'Price difference updated',
       data: {
-        diff_24k:            sa.diff_24k,
-        diff_2385k:          sa.diff_2385k,
-        adjustedPrice_24k:   applyPriceDifference(basePKR, sa.diff_24k),
-        adjustedPrice_2385k: applyPriceDifference(base2385, sa.diff_2385k),
+        diff_24k:              sa.diff_24k,
+        diff_2385k:            sa.diff_2385k,
+        buy_diff_24k:          sa.buy_diff_24k   ?? 0,
+        buy_diff_2385k:        sa.buy_diff_2385k ?? 0,
+        adjustedPrice_24k:     applyPriceDifference(basePKR, sa.diff_24k),
+        adjustedPrice_2385k:   applyPriceDifference(base2385, sa.diff_2385k),
+        adjustedBuyPrice_24k:  applyPriceDifference(basePKR, sa.buy_diff_24k   ?? 0),
+        adjustedBuyPrice_2385k: applyPriceDifference(base2385, sa.buy_diff_2385k ?? 0),
       },
     });
   } catch (error) {
@@ -233,10 +300,11 @@ export const getAllPrices = async (req, res) => {
 };
 
 // ── CURRENCY UPDATE ───────────────────────────────────────────────────────────
+// Now accepts both `difference` (sell) and `buy_difference` (buy)
 export const updateCurrency = async (req, res) => {
   try {
     const { currency } = req.params;
-    const { difference } = req.body;
+    const { difference, buy_difference } = req.body;
     const validCurrencies = ['USD', 'SAR', 'AED', 'EUR', 'GBP'];
     if (!validCurrencies.includes(currency)) {
       return res.status(400).json({ message: `Invalid currency. Use: ${validCurrencies.join(', ')}` });
@@ -252,22 +320,37 @@ export const updateCurrency = async (req, res) => {
       else liveRate = await fetchGBPRatePKR();
     }
 
-    const diff         = Number(difference);
-    const adjustedRate = liveRate + diff;
-
     const currencyNames   = { USD: 'US Dollar', SAR: 'Saudi Riyal', AED: 'UAE Dirham', EUR: 'Euro', GBP: 'British Pound' };
     const currencySymbols = { USD: '$', SAR: '﷼', AED: 'د.إ', EUR: '€', GBP: '£' };
 
+    // Find existing record to preserve values not being updated
+    const existing = await Currency.findOne({ currency });
+
+    const sellDiff = difference    !== undefined ? Number(difference)    : (existing?.difference     ?? 0);
+    const buyDiff  = buy_difference !== undefined ? Number(buy_difference) : (existing?.buy_difference ?? 0);
+
+    const adjustedRate = liveRate + sellDiff;
+    const buyRate      = liveRate + buyDiff;
+
     await Currency.findOneAndUpdate(
       { currency },
-      { name: currencyNames[currency], symbol: currencySymbols[currency], liveRatePKR: liveRate, difference: diff, adjustedRate, lastUpdatedBy: req.user.id },
+      {
+        name:           currencyNames[currency],
+        symbol:         currencySymbols[currency],
+        liveRatePKR:    liveRate,
+        difference:     sellDiff,
+        buy_difference: buyDiff,
+        adjustedRate,
+        buyRate,
+        lastUpdatedBy:  req.user.id,
+      },
       { upsert: true, new: true }
     );
 
     res.status(200).json({
       success: true,
       message: `${currency} rate updated`,
-      data: { liveRate, adjustedRate, difference: diff },
+      data: { liveRate, adjustedRate, difference: sellDiff, buy_difference: buyDiff, buyRate },
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -325,7 +408,6 @@ export const getAdminById = async (req, res) => {
 
 export const updateAdmin = async (req, res) => {
   try {
-    // ✅ diff_silver added alongside diff_24k / diff_2385k
     const { name, shopName, phoneNumber, whatsappNumber, address, city, isActive, diff_24k, diff_2385k, diff_silver } = req.body;
     const admin = await Admin.findById(req.params.id);
     if (!admin) return res.status(404).json({ message: 'Admin not found' });
@@ -339,7 +421,7 @@ export const updateAdmin = async (req, res) => {
     if (isActive       !== undefined) admin.isActive       = isActive;
     if (diff_24k       !== undefined) admin.diff_24k       = Number(diff_24k);
     if (diff_2385k     !== undefined) admin.diff_2385k     = Number(diff_2385k);
-    if (diff_silver    !== undefined) admin.diff_silver    = Number(diff_silver);  // ✅
+    if (diff_silver    !== undefined) admin.diff_silver    = Number(diff_silver);
     await admin.save();
 
     res.status(200).json({ success: true, message: 'Admin updated', admin: { ...admin.toObject(), password: undefined } });
@@ -515,7 +597,7 @@ export const getAllCustomers = async (req, res) => {
   try {
     const { status, isFlagged, page = 1, limit = 20 } = req.query;
     const query = {};
-    if (status)             query.status    = status;
+    if (status)               query.status    = status;
     if (isFlagged === 'true') query.isFlagged = true;
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -572,7 +654,6 @@ export const markAllNotificationsRead = async (req, res) => {
   }
 };
 
-
 // ── SA PROFILE ────────────────────────────────────────────────────────────────
 export const updateProfile = async (req, res) => {
   try {
@@ -600,7 +681,6 @@ export const updateProfile = async (req, res) => {
   }
 };
 
-
 // ── SA ORDER STATUS MANAGEMENT ────────────────────────────────────────────────
 export const updateOrderStatus = async (req, res) => {
   try {
@@ -610,108 +690,80 @@ export const updateOrderStatus = async (req, res) => {
       return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
     }
 
-    // Don't populate - get raw document
-    const order = await Order.findById(req.params.id).lean(); // Use lean() to get plain object
-    
-    if (!order) {
-      return res.status(404).json({ message: 'Order not found' });
-    }
+    const order = await Order.findById(req.params.id).lean();
+    if (!order) return res.status(404).json({ message: 'Order not found' });
 
     const prevStatus = order.status;
-    
-    // IMPORTANT: Check if status is actually changing
     if (prevStatus === status) {
       return res.status(400).json({ message: `Order is already ${status}` });
     }
-    
-    // Create update object instead of modifying and saving the document
-    const updateData = {
-      status: status
-    };
-    
+
+    const updateData = { status };
+
     if (status === 'approved' && prevStatus !== 'approved') {
       updateData.approvedBy = req.user.id;
       updateData.approvedAt = new Date();
     }
-    
+
     if (status === 'completed' && prevStatus !== 'completed') {
       updateData.finalizedAmount = order.finalizedAmount || order.totalAmount;
-      updateData.paymentStatus = 'paid';
-      updateData.paymentTime = new Date();
-      updateData.priceLocked = true;
-      updateData.lockedAt = new Date();
-      
-      // Update admin stats
+      updateData.paymentStatus   = 'paid';
+      updateData.paymentTime     = new Date();
+      updateData.priceLocked     = true;
+      updateData.lockedAt        = new Date();
+
       if (order.adminId) {
         const admin = await Admin.findById(order.adminId);
         if (admin) {
           const orderType = order.orderType ? order.orderType.toLowerCase() : '';
-          
-          if (orderType === 'sell') { 
-            admin.totalSales = (admin.totalSales || 0) + (order.finalizedAmount || order.totalAmount);
-            admin.salesCount = (admin.salesCount || 0) + 1;
-          } 
-          else if (orderType === 'buy') { 
-            admin.totalPurchases = (admin.totalPurchases || 0) + (order.finalizedAmount || order.totalAmount);
-            admin.purchasesCount = (admin.purchasesCount || 0) + 1;
+          if (orderType === 'sell') {
+            admin.totalSales  = (admin.totalSales  || 0) + (order.finalizedAmount || order.totalAmount);
+            admin.salesCount  = (admin.salesCount  || 0) + 1;
+          } else if (orderType === 'buy') {
+            admin.totalPurchases  = (admin.totalPurchases  || 0) + (order.finalizedAmount || order.totalAmount);
+            admin.purchasesCount  = (admin.purchasesCount  || 0) + 1;
           }
-          
           await admin.save();
         }
       }
-      
-      // Update customer stats
+
       if (order.customerId) {
         await Customer.findByIdAndUpdate(order.customerId, {
-          $inc: { 
-            totalOrders: 1, 
-            totalSpent: order.finalizedAmount || order.totalAmount 
-          },
+          $inc: { totalOrders: 1, totalSpent: order.finalizedAmount || order.totalAmount },
         });
       }
     }
-    
+
     if (status === 'rejected') {
       updateData.rejectionReason = req.body.rejectionReason || 'Updated by Super Admin';
     }
-    
-    // Use findByIdAndUpdate to avoid validation issues with populated fields
-    const updatedOrder = await Order.findByIdAndUpdate(
-      req.params.id,
-      updateData,
-      { new: true, runValidators: false } // Disable validators to avoid required field validation
-    ).populate('customerId', 'name email phoneNumber')
-     .populate('adminId', 'shopName phoneNumber');
-    
-    if (!updatedOrder) {
-      return res.status(404).json({ message: 'Order not found' });
-    }
 
-    // Send notification only if customer exists
+    const updatedOrder = await Order.findByIdAndUpdate(req.params.id, updateData, {
+      new: true, runValidators: false,
+    })
+      .populate('customerId', 'name email phoneNumber')
+      .populate('adminId',    'shopName phoneNumber');
+
+    if (!updatedOrder) return res.status(404).json({ message: 'Order not found' });
+
     if (order.customerId) {
       await Notification.create({
-        userId: order.customerId,
+        userId:    order.customerId,
         userModel: 'Customer',
-        title: `Order ${status.charAt(0).toUpperCase() + status.slice(1)}`,
-        message: `Your order status has been updated to ${status} by the system.`,
-        type: 'order',
-        data: { orderId: order._id },
+        title:     `Order ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+        message:   `Your order status has been updated to ${status} by the system.`,
+        type:      'order',
+        data:      { orderId: order._id },
       });
     }
 
-    res.status(200).json({ 
-      success: true, 
-      message: `Order status updated to ${status}`, 
-      order: updatedOrder 
-    });
+    res.status(200).json({ success: true, message: `Order status updated to ${status}`, order: updatedOrder });
   } catch (error) {
     console.error('updateOrderStatus error:', error);
-    res.status(500).json({ 
-      message: 'Server error', 
-      error: error.message 
-    });
+    res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
 // ── SA CUSTOMER STATUS MANAGEMENT ─────────────────────────────────────────────
 export const updateCustomerStatus = async (req, res) => {
   try {

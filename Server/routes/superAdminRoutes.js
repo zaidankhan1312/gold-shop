@@ -30,7 +30,10 @@ import {
   markAllNotificationsRead,
   updateProfile,
   updateOrderStatus,
-  updateCustomerStatus
+  updateCustomerStatus,
+  getMyOrders,
+  deleteOrder,
+  getMyCustomers,
 } from '../controllers/superAdminController.js';
 
 const router = express.Router();
@@ -58,10 +61,13 @@ router.patch('/admins/:id/toggle-status', toggleAdminStatus);
 router.get('/analytics', getAnalytics);
 
 // ── Orders ────────────────────────────────────────
+router.get('/orders/my', getMyOrders); 
 router.get('/orders', getAllOrders);
 router.patch('/orders/:id/status', updateOrderStatus);
+router.delete('/orders/:id', deleteOrder); 
 
 // ── Customers ─────────────────────────────────────
+router.get('/customers/my', getMyCustomers);
 router.get('/customers', getAllCustomers);
 router.patch('/customers/:id/status', updateCustomerStatus);
 

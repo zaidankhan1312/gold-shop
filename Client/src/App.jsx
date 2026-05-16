@@ -26,7 +26,10 @@ import Dashboard from "./pages/Super_Admin_Dashboard/Dashboard";
 import PriceManagement from "./pages/Super_Admin_Dashboard/PriceManagement";
 import AdminManagement from "./pages/Super_Admin_Dashboard/AdminManagement";
 import Analytics from "./pages/Super_Admin_Dashboard/Analytics";
-import Orders from "./pages/Super_Admin_Dashboard/Orders";
+// ── Orders ────────────────────────────────────────────────────────────────
+import MyOrders from "./pages/Super_Admin_Dashboard/MyOrders";    
+import AllOrders from "./pages/Super_Admin_Dashboard/AllOrders"; 
+
 import Customers from "./pages/Super_Admin_Dashboard/Customers";
 import Media from "./pages/Super_Admin_Dashboard/Media";
 import Notifications from "./pages/Super_Admin_Dashboard/Notifications";
@@ -64,7 +67,9 @@ function App() {
               <Route path="/super-admin/prices" element={<PriceManagement />} />
               <Route path="/super-admin/admins" element={<AdminManagement />} />
               <Route path="/super-admin/analytics" element={<Analytics />} />
-              <Route path="/super-admin/orders" element={<Orders />} />
+              <Route path="/super-admin/orders/my-orders" element={<MyOrders />} />
+              <Route path="/super-admin/orders/all-orders" element={<AllOrders />} />
+              
               <Route path="/super-admin/customers" element={<Customers />} />
               <Route path="/super-admin/media" element={<Media />} />
               <Route path="/super-admin/notifications" element={<Notifications />} />

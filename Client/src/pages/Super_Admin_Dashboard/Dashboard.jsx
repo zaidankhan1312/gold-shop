@@ -167,7 +167,8 @@ function PriceHeroCardSell({ label, myPrice, basePrice, diff, usdOz, accentFrom,
 // ─── Price hero card (BUY) ────────────────────────────────────────────────────
 
 function PriceHeroCardBuy({ label, myPrice, basePrice, diff, usdOz, accentFrom, accentTo, borderColor, icon, iconColor, delay = 0 }) {
-  const hasDiff = diff != null && diff !== 0;
+  const diffValue = (diff != null && !isNaN(Number(diff))) ? Number(diff) : 0;
+  const hasDiff = diffValue !== 0;
 
   return (
     <div
@@ -210,12 +211,11 @@ function PriceHeroCardBuy({ label, myPrice, basePrice, diff, usdOz, accentFrom, 
             <p className="text-xs text-gray-400">Live base</p>
             <p className="text-sm font-bold text-gray-700">PKR {fmt(basePrice)}</p>
           </div>
-          {hasDiff ? (
-            <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl
-              ${diff < 0 ? "text-red-600 bg-red-100" : "bg-emerald-100 text-emerald-700"}`}>
-              {diff > 0 ? "+" : ""}PKR {fmt(diff)} diff
-            </span>
-          ) : (
+        {hasDiff ? (
+  <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-xl
+    ${diffValue < 0 ? "text-red-600 bg-red-100" : "bg-emerald-100 text-emerald-700"}`}>
+    {diffValue > 0 ? "+" : ""}PKR {fmt(diffValue)} diff
+  </span>) : (
             <span className="text-xs text-gray-400 bg-gray-100 px-2.5 py-1.5 rounded-xl font-medium">No difference</span>
           )}
         </div>

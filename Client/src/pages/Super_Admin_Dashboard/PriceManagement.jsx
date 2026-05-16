@@ -882,9 +882,23 @@ export default function PriceManagement() {
                 <button type="submit" disabled={goldSellSaving} className="px-7 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {goldSellSaving ? "Saving…" : "Save Gold Sell Prices"}
                 </button>
-                <button type="button" onClick={() => { setGoldSellForm({ diff_24k: "", diff_2385k: "" }); setGoldSellErrors({}); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
-                  Reset to 0
-                </button>
+               <button type="button" onClick={async () => { 
+  setGoldSellForm({ diff_24k: "", diff_2385k: "" }); 
+  setGoldSellErrors({});
+  // Save zeros to backend
+  setGoldSellSaving(true);
+  try {
+    await saAPI.updatePriceDifference({ diff_24k: 0, diff_2385k: 0 });
+    showToast("Gold sell prices reset to 0. All shop admins notified.");
+    fetchPrices(true);
+  } catch (err) {
+    showToast(err.response?.data?.message || "Failed to reset gold sell prices.", "error");
+  } finally {
+    setGoldSellSaving(false);
+  }
+}} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+  Reset to 0
+</button>
               </div>
             </form>
           </>
@@ -905,9 +919,22 @@ export default function PriceManagement() {
                 <button type="submit" disabled={goldBuySaving} className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {goldBuySaving ? "Saving…" : "Save Gold Buy Prices"}
                 </button>
-                <button type="button" onClick={() => { setGoldBuyForm({ buy_diff_24k: "", buy_diff_2385k: "" }); setGoldBuyErrors({}); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
-                  Reset to 0
-                </button>
+                <button type="button" onClick={async () => { 
+  setGoldBuyForm({ buy_diff_24k: "", buy_diff_2385k: "" }); 
+  setGoldBuyErrors({});
+  setGoldBuySaving(true);
+  try {
+    await saAPI.updatePriceDifference({ buy_diff_24k: 0, buy_diff_2385k: 0 });
+    showToast("Gold buy prices reset to 0. All shop admins notified.");
+    fetchPrices(true);
+  } catch (err) {
+    showToast(err.response?.data?.message || "Failed to reset gold buy prices.", "error");
+  } finally {
+    setGoldBuySaving(false);
+  }
+}} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+  Reset to 0
+</button>
               </div>
             </form>
           </>
@@ -939,9 +966,22 @@ export default function PriceManagement() {
                 <button type="submit" disabled={silverSellSaving} className="px-7 py-3 bg-slate-700 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {silverSellSaving ? "Saving…" : "Save Silver Sell Price"}
                 </button>
-                <button type="button" onClick={() => { setSilverSellInput(""); setSilverSellError(""); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
-                  Reset to 0
-                </button>
+               <button type="button" onClick={async () => { 
+  setSilverSellInput(""); 
+  setSilverSellError("");
+  setSilverSellSaving(true);
+  try {
+    await saAPI.updateSilverPriceDifference({ diff_silver: 0 });
+    showToast("Silver sell price reset to 0. All shop admins notified.");
+    fetchPrices(true);
+  } catch (err) {
+    showToast(err.response?.data?.message || "Failed to reset silver sell price.", "error");
+  } finally {
+    setSilverSellSaving(false);
+  }
+}} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+  Reset to 0
+</button>
               </div>
             </form>
           </>
@@ -961,9 +1001,22 @@ export default function PriceManagement() {
                 <button type="submit" disabled={silverBuySaving} className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition">
                   {silverBuySaving ? "Saving…" : "Save Silver Buy Price"}
                 </button>
-                <button type="button" onClick={() => { setSilverBuyInput(""); setSilverBuyError(""); }} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
-                  Reset to 0
-                </button>
+               <button type="button" onClick={async () => { 
+  setSilverBuyInput(""); 
+  setSilverBuyError("");
+  setSilverBuySaving(true);
+  try {
+    await saAPI.updateSilverPriceDifference({ buy_diff_silver: 0 });
+    showToast("Silver buy price reset to 0. All shop admins notified.");
+    fetchPrices(true);
+  } catch (err) {
+    showToast(err.response?.data?.message || "Failed to reset silver buy price.", "error");
+  } finally {
+    setSilverBuySaving(false);
+  }
+}} className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition">
+  Reset to 0
+</button>
               </div>
             </form>
           </>

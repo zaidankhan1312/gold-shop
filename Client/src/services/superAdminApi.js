@@ -82,3 +82,12 @@ export const markAllNotificationsRead = () =>
 // ─── Profile ──────────────────────────────────────
 export const updateSAProfile = (data) =>
   api.put('/super-admin/profile', data);
+
+
+// ─── My Orders (SA's own shop orders) ───────────
+export const getMyOrders = (params) =>
+  api.get('/super-admin/orders/my', { params });
+
+// ─── Delete Order ────────────────────────────────
+export const deleteOrder = (id) =>
+  api.delete(`/super-admin/orders/${id}`);

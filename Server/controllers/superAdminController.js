@@ -7,6 +7,7 @@ import Price         from '../models/Price.js';
 import Currency      from '../models/Currency.js';
 import Picture       from '../models/Picture.js';
 import Notification  from '../models/Notification.js';
+import mongoose      from 'mongoose';
 import { cloudinaryDeleteImage } from '../middleware/upload.js';
 import {
   calculatePricePerTola,
@@ -21,13 +22,8 @@ import {
 
 // ─── Shared helpers ────────────────────────────────────────────────────────────
 
-/** Round to 2 dp consistently */
 const round2 = (n) => Math.round(n * 100) / 100;
 
-/**
- * Fetch the latest silver Price doc and return its sell/buy diffs.
- * Falls back to 0 for any missing field so callers never receive undefined.
- */
 async function latestSilverDiffs() {
   const doc = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 }).lean();
   return {
@@ -56,7 +52,6 @@ export const getDashboard = async (req, res) => {
 
     const { sellDiff: silverSellDiff, buyDiff: silverBuyDiff } = await latestSilverDiffs();
 
-    // Gold diffs from SuperAdmin document
     const goldSellDiff_24k    = sa.diff_24k       ?? 0;
     const goldSellDiff_2385k  = sa.diff_2385k     ?? 0;
     const goldBuyDiff_24k     = sa.buy_diff_24k   ?? 0;
@@ -69,14 +64,10 @@ export const getDashboard = async (req, res) => {
           priceUSD:              livePrices.gold.priceUSD,
           basePricePerTolaPKR:   basePKR_gold,
           base2385PerTolaPKR:    base2385,
-
-          // Sell (customer buys)
           myPrice_24k:           applyPriceDifference(basePKR_gold, goldSellDiff_24k),
           myPrice_2385k:         applyPriceDifference(base2385,     goldSellDiff_2385k),
           diff_24k:              goldSellDiff_24k,
           diff_2385k:            goldSellDiff_2385k,
-
-          // Buy (customer sells to shop)
           myBuyPrice_24k:        applyPriceDifference(basePKR_gold, goldBuyDiff_24k),
           myBuyPrice_2385k:      applyPriceDifference(base2385,     goldBuyDiff_2385k),
           buy_diff_24k:          goldBuyDiff_24k,
@@ -85,12 +76,8 @@ export const getDashboard = async (req, res) => {
         silver: {
           priceUSD:            livePrices.silver.priceUSD,
           basePricePerTolaPKR: basePKR_silver,
-
-          // Sell
           myPrice:             applyPriceDifference(basePKR_silver, silverSellDiff),
           diff_silver:         silverSellDiff,
-
-          // Buy
           myBuyPrice:          applyPriceDifference(basePKR_silver, silverBuyDiff),
           buy_diff_silver:     silverBuyDiff,
         },
@@ -118,11 +105,9 @@ export const getDashboard = async (req, res) => {
         shopName:       a.shopName,
         shopLogo:       a.shopLogo,
         isActive:       a.isActive,
-        // Sell diffs
         diff_24k:       a.diff_24k       ?? 0,
         diff_2385k:     a.diff_2385k     ?? 0,
         diff_silver:    a.diff_silver    ?? 0,
-        // Buy diffs
         buy_diff_24k:   a.buy_diff_24k   ?? 0,
         buy_diff_2385k: a.buy_diff_2385k ?? 0,
         totalSales:     a.totalSales,
@@ -138,12 +123,11 @@ export const getDashboard = async (req, res) => {
   }
 };
 
-// ── GOLD PRICE DIFFERENCE (sell + buy) ────────────────────────────────────────
+// ── GOLD PRICE DIFFERENCE ─────────────────────────────────────────────────────
 export const updatePriceDifference = async (req, res) => {
   try {
     const { diff_24k, diff_2385k, buy_diff_24k, buy_diff_2385k } = req.body;
 
-    // Validate: at least one field required
     if (
       diff_24k       === undefined &&
       diff_2385k     === undefined &&
@@ -156,7 +140,6 @@ export const updatePriceDifference = async (req, res) => {
     const sa = await SuperAdmin.findById(req.user.id);
     if (!sa) return res.status(404).json({ message: 'Super admin not found.' });
 
-    // Apply only sent fields (preserve others)
     if (diff_24k       !== undefined) sa.diff_24k       = Number(diff_24k);
     if (diff_2385k     !== undefined) sa.diff_2385k     = Number(diff_2385k);
     if (buy_diff_24k   !== undefined) sa.buy_diff_24k   = Number(buy_diff_24k);
@@ -167,7 +150,6 @@ export const updatePriceDifference = async (req, res) => {
     const basePKR  = calculatePricePerTola(goldUSD, dollarPKR);
     const base2385 = round2(basePKR * (23.85 / 24));
 
-    // Compute all four adjusted prices with current (merged) diffs
     const adjSell_24k    = applyPriceDifference(basePKR,  sa.diff_24k       ?? 0);
     const adjSell_2385k  = applyPriceDifference(base2385, sa.diff_2385k     ?? 0);
     const adjBuy_24k     = applyPriceDifference(basePKR,  sa.buy_diff_24k   ?? 0);
@@ -189,7 +171,6 @@ export const updatePriceDifference = async (req, res) => {
       lastUpdatedBy:          req.user.id,
     });
 
-    // Notification
     const isBuySide = buy_diff_24k !== undefined || buy_diff_2385k !== undefined;
     const notifTitle = isBuySide ? 'Gold Buy Price Updated' : 'Gold Sell Price Updated';
     const notifMsg   = isBuySide
@@ -234,19 +215,13 @@ export const updatePriceDifference = async (req, res) => {
   }
 };
 
-// ── SILVER PRICE DIFFERENCE (sell + buy) ──────────────────────────────────────
+// ── SILVER PRICE DIFFERENCE ───────────────────────────────────────────────────
 export const updateSilverPriceDifference = async (req, res) => {
   try {
     const { diff_silver, buy_diff_silver } = req.body;
 
     if (diff_silver === undefined && buy_diff_silver === undefined) {
       return res.status(400).json({ message: 'diff_silver or buy_diff_silver must be provided.' });
-    }
-    if (diff_silver     !== undefined && isNaN(Number(diff_silver)))     {
-      return res.status(400).json({ message: 'diff_silver must be a number.' });
-    }
-    if (buy_diff_silver !== undefined && isNaN(Number(buy_diff_silver))) {
-      return res.status(400).json({ message: 'buy_diff_silver must be a number.' });
     }
 
     const [silverUSD, dollarPKR] = await Promise.all([
@@ -255,7 +230,6 @@ export const updateSilverPriceDifference = async (req, res) => {
     ]);
     const basePKR = calculatePricePerTola(silverUSD, dollarPKR);
 
-    // Carry forward any field not being updated this call
     const { sellDiff: prevSell, buyDiff: prevBuy } = await latestSilverDiffs();
     const sellDiff = diff_silver     !== undefined ? Number(diff_silver)     : prevSell;
     const buyDiff  = buy_diff_silver !== undefined ? Number(buy_diff_silver) : prevBuy;
@@ -341,7 +315,7 @@ export const getAllPrices = async (req, res) => {
   }
 };
 
-// ── CURRENCY UPDATE (sell + buy) ───────────────────────────────────────────────
+// ── CURRENCY UPDATE ───────────────────────────────────────────────────────────
 export const updateCurrency = async (req, res) => {
   try {
     const { currency } = req.params;
@@ -361,7 +335,6 @@ export const updateCurrency = async (req, res) => {
       return res.status(400).json({ message: 'Provide difference or buy_difference.' });
     }
 
-    // Fetch live rate
     let liveRate;
     if (currency === 'USD') {
       liveRate = await fetchDollarRatePKR();
@@ -377,7 +350,6 @@ export const updateCurrency = async (req, res) => {
     const currencyNames   = { USD: 'US Dollar', SAR: 'Saudi Riyal', AED: 'UAE Dirham', EUR: 'Euro', GBP: 'British Pound' };
     const currencySymbols = { USD: '$', SAR: '﷼', AED: 'د.إ', EUR: '€', GBP: '£' };
 
-    // Carry forward any field not being updated
     const existing = await Currency.findOne({ currency });
     const sellDiff = difference     !== undefined ? Number(difference)     : (existing?.difference     ?? 0);
     const buyDiff  = buy_difference !== undefined ? Number(buy_difference) : (existing?.buy_difference ?? 0);
@@ -385,7 +357,7 @@ export const updateCurrency = async (req, res) => {
     const adjustedRate = round2(liveRate + sellDiff);
     const buyRate      = round2(liveRate + buyDiff);
 
-    const updated = await Currency.findOneAndUpdate(
+    await Currency.findOneAndUpdate(
       { currency },
       {
         name:           currencyNames[currency],
@@ -403,13 +375,7 @@ export const updateCurrency = async (req, res) => {
     res.status(200).json({
       success: true,
       message: `${currency} ${buy_difference !== undefined ? 'buy' : 'sell'} rate updated.`,
-      data: {
-        liveRate,
-        difference:     sellDiff,
-        buy_difference: buyDiff,
-        adjustedRate,
-        buyRate,
-      },
+      data: { liveRate, difference: sellDiff, buy_difference: buyDiff, adjustedRate, buyRate },
     });
   } catch (error) {
     console.error('updateCurrency error:', error.message);
@@ -417,22 +383,12 @@ export const updateCurrency = async (req, res) => {
   }
 };
 
-// ── DASHBOARD (Super Admin) ────────────────────────────────────────────────────
-// Already defined at top — skipping duplicate
-
 // ── ANALYTICS ──────────────────────────────────────────────────────────────────
 export const getAnalytics = async (req, res) => {
   try {
     const [
-      totalAdmins,
-      activeAdmins,
-      totalCustomers,
-      approvedCustomers,
-      totalOrders,
-      completedOrders,
-      pendingOrders,
-      cancelledOrders,
-      processingOrders,
+      totalAdmins, activeAdmins, totalCustomers, approvedCustomers,
+      totalOrders, completedOrders, pendingOrders, cancelledOrders, processingOrders,
     ] = await Promise.all([
       Admin.countDocuments(),
       Admin.countDocuments({ isActive: true }),
@@ -451,8 +407,7 @@ export const getAnalytics = async (req, res) => {
 
     const completedOrdersData = await Order.find({ status: 'completed' }).lean();
     const totalRevenue = completedOrdersData.reduce(
-      (s, o) => s + (o.finalizedAmount || o.totalAmount || 0),
-      0
+      (s, o) => s + (o.finalizedAmount || o.totalAmount || 0), 0
     );
 
     const sixMonthsAgo = new Date();
@@ -479,30 +434,422 @@ export const getAnalytics = async (req, res) => {
     res.status(200).json({
       success: true,
       users: {
-        totalAdmins,
-        activeAdmins,
-        inactiveAdmins:    totalAdmins - activeAdmins,
-        totalCustomers,
-        approvedCustomers,
-        pendingCustomers:  totalCustomers - approvedCustomers,
+        totalAdmins, activeAdmins,
+        inactiveAdmins:   totalAdmins - activeAdmins,
+        totalCustomers, approvedCustomers,
+        pendingCustomers: totalCustomers - approvedCustomers,
       },
-      orders: {
-        total:      totalOrders,
-        completed:  completedOrders,
-        pending:    pendingOrders,
-        cancelled:  cancelledOrders,
-        processing: processingOrders,
-      },
-      revenue: {
-        total:       totalRevenue,
-        avgPerOrder: totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0,
-      },
+      orders: { total: totalOrders, completed: completedOrders, pending: pendingOrders, cancelled: cancelledOrders, processing: processingOrders },
+      revenue: { total: totalRevenue, avgPerOrder: totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0 },
       shopPerformance: admins,
       monthlyTrend:    monthlyOrders,
       priceHistory,
     });
   } catch (error) {
     console.error('getAnalytics error:', error.message);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── ALL ORDERS (system-wide) ───────────────────────────────────────────────────
+export const getAllOrders = async (req, res) => {
+  try {
+    const { status, adminId, orderType, page = 1, limit = 20 } = req.query;
+    const query = {};
+    if (status)    query.status    = status;
+    if (adminId)   query.adminId   = adminId;
+    if (orderType) query.orderType = orderType;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const [orders, total] = await Promise.all([
+      Order.find(query)
+        .populate('customerId', 'name email phoneNumber')
+        .populate('adminId',    'shopName phoneNumber')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
+      Order.countDocuments(query),
+    ]);
+
+    res.status(200).json({
+      success: true, total,
+      page:  Number(page),
+      pages: Math.ceil(total / Number(limit)),
+      orders,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── MY ORDERS (Super Admin's own shop orders) ─────────────────────────────────
+// The Super Admin has their own "shop" identified by their user ID as adminId.
+// Orders placed through the SA shop will have adminId === SA._id.
+export const getMyOrders = async (req, res) => {
+  try {
+    const { status, orderType, page = 1, limit = 20 } = req.query;
+    const saId = req.user.id;
+
+    const query = { adminId: new mongoose.Types.ObjectId(saId) };
+    if (status)    query.status    = status;
+    if (orderType) query.orderType = orderType;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const [orders, total] = await Promise.all([
+      Order.find(query)
+        .populate('customerId', 'name email phoneNumber whatsappNumber isTrusted isFlagged')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
+      Order.countDocuments(query),
+    ]);
+
+    res.status(200).json({
+      success: true, total,
+      page:  Number(page),
+      pages: Math.ceil(total / Number(limit)),
+      orders,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── DELETE ORDER ──────────────────────────────────────────────────────────────
+export const deleteOrder = async (req, res) => {
+  try {
+    const orderId = req.params.id;
+    const userId = req.user.id;
+
+    console.log(`Super Admin ${userId} attempting to delete order: ${orderId}`);
+
+    // Find the order
+    const order = await Order.findById(orderId);
+    
+    if (!order) {
+      return res.status(404).json({ 
+        success: false,
+        message: 'Order not found.' 
+      });
+    }
+
+    // Optional: Prevent deleting completed orders if you want
+    // if (order.status === 'completed') {
+    //   return res.status(400).json({ 
+    //     success: false,
+    //     message: 'Cannot delete completed orders. Only pending, approved, or rejected orders can be deleted.' 
+    //   });
+    // }
+
+    // Store order info for response message
+    const orderInfo = {
+      id: order._id,
+      receiptNumber: order.receiptNumber,
+      customerName: order.customerId,
+      amount: order.totalAmount,
+    };
+
+    // Delete the order
+    await Order.deleteOne({ _id: orderId });
+
+    console.log(`Order ${orderId} deleted successfully by Super Admin ${userId}`);
+
+    res.status(200).json({
+      success: true,
+      message: 'Order deleted successfully.',
+      data: {
+        deletedOrderId: orderId,
+        receiptNumber: order.receiptNumber || 'N/A',
+      },
+    });
+  } catch (error) {
+    console.error('deleteOrder error:', error.message);
+    res.status(500).json({ 
+      success: false,
+      message: 'Server error while deleting order.',
+      error: error.message 
+    });
+  }
+};
+
+// ── UPDATE ORDER STATUS ───────────────────────────────────────────────────────
+export const updateOrderStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const validStatuses = ['pending', 'approved', 'rejected', 'completed'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
+    }
+
+    const order = await Order.findById(req.params.id).lean();
+    if (!order) return res.status(404).json({ message: 'Order not found.' });
+
+    const prevStatus = order.status;
+    if (prevStatus === status) {
+      return res.status(400).json({ message: `Order is already ${status}.` });
+    }
+
+    const updateData = { status };
+
+    if (status === 'approved' && prevStatus !== 'approved') {
+      updateData.approvedBy = req.user.id;
+      updateData.approvedAt = new Date();
+    }
+
+    if (status === 'completed' && prevStatus !== 'completed') {
+      updateData.finalizedAmount = order.finalizedAmount || order.totalAmount;
+      updateData.paymentStatus   = 'paid';
+      updateData.paymentTime     = new Date();
+      updateData.priceLocked     = true;
+      updateData.lockedAt        = new Date();
+
+      if (order.adminId) {
+        // Check if adminId is a SuperAdmin or Admin
+        const admin = await Admin.findById(order.adminId);
+        if (admin) {
+          const orderType = (order.orderType || '').toLowerCase();
+          if (orderType === 'sell') {
+            admin.totalSales  = (admin.totalSales  || 0) + (order.finalizedAmount || order.totalAmount || 0);
+            admin.salesCount  = (admin.salesCount  || 0) + 1;
+          } else if (orderType === 'buy') {
+            admin.totalPurchases = (admin.totalPurchases || 0) + (order.finalizedAmount || order.totalAmount || 0);
+            admin.purchasesCount = (admin.purchasesCount || 0) + 1;
+          }
+          await admin.save();
+        } else {
+          // Could be a SuperAdmin shop order
+          const sa = await SuperAdmin.findById(order.adminId);
+          if (sa) {
+            const orderType = (order.orderType || '').toLowerCase();
+            if (orderType === 'sell') {
+              sa.totalSales  = (sa.totalSales  || 0) + (order.finalizedAmount || order.totalAmount || 0);
+              sa.salesCount  = (sa.salesCount  || 0) + 1;
+            } else if (orderType === 'buy') {
+              sa.totalPurchases = (sa.totalPurchases || 0) + (order.finalizedAmount || order.totalAmount || 0);
+              sa.purchasesCount = (sa.purchasesCount || 0) + 1;
+            }
+            await sa.save();
+          }
+        }
+      }
+
+      if (order.customerId) {
+        await Customer.findByIdAndUpdate(order.customerId, {
+          $inc: {
+            totalOrders: 1,
+            totalSpent:  order.finalizedAmount || order.totalAmount || 0,
+          },
+        });
+      }
+    }
+
+    if (status === 'rejected') {
+      updateData.rejectionReason = req.body.rejectionReason || 'Updated by Super Admin';
+    }
+
+    const updatedOrder = await Order.findByIdAndUpdate(req.params.id, updateData, {
+      new: true, runValidators: false,
+    })
+      .populate('customerId', 'name email phoneNumber')
+      .populate('adminId',    'shopName phoneNumber');
+
+    if (!updatedOrder) return res.status(404).json({ message: 'Order not found.' });
+
+    if (order.customerId) {
+      await Notification.create({
+        userId:    order.customerId,
+        userModel: 'Customer',
+        title:     `Order ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+        message:   `Your order status has been updated to ${status}.`,
+        type:      'order',
+        data:      { orderId: order._id },
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Order status updated to ${status}.`,
+      order: updatedOrder,
+    });
+  } catch (error) {
+    console.error('updateOrderStatus error:', error.message);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
+// Each customer appears ONCE. Order counts aggregated across all shops.
+export const getAllCustomers = async (req, res) => {
+  try {
+    const { status, isFlagged, page = 1, limit = 20 } = req.query;
+    const query = {};
+    if (status)               query.status    = status;
+    if (isFlagged === 'true') query.isFlagged = true;
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const [customers, total] = await Promise.all([
+      Customer.find(query)
+        .select('-password')
+        .populate('approvedBy', 'shopName')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
+      Customer.countDocuments(query),
+    ]);
+
+    // For each customer, aggregate orders across ALL shops
+    const customerIds = customers.map((c) => c._id);
+    const orderAggs = await Order.aggregate([
+      { $match: { customerId: { $in: customerIds } } },
+      {
+        $group: {
+          _id:          '$customerId',
+          totalOrders:  { $sum: 1 },
+          buyOrders:    { $sum: { $cond: [{ $eq: ['$orderType', 'buy']  }, 1, 0] } },
+          sellOrders:   { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
+          totalSpent:   { $sum: { $ifNull: ['$finalizedAmount', '$totalAmount'] } },
+          shops: { $addToSet: '$adminId' },
+        },
+      },
+    ]);
+
+    const aggMap = {};
+    orderAggs.forEach((a) => {
+      aggMap[a._id.toString()] = a;
+    });
+
+    const enriched = customers.map((c) => {
+      const agg = aggMap[c._id.toString()] || {};
+      return {
+        ...c.toObject(),
+        totalOrders:  agg.totalOrders  ?? 0,
+        buyOrders:    agg.buyOrders    ?? 0,
+        sellOrders:   agg.sellOrders   ?? 0,
+        totalSpent:   agg.totalSpent   ?? 0,
+        shopCount:    agg.shops?.length ?? 0,
+      };
+    });
+
+    res.status(200).json({
+      success: true, total,
+      page:  Number(page),
+      pages: Math.ceil(total / Number(limit)),
+      customers: enriched,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── MY CUSTOMERS (Super Admin's own shop customers) ───────────────────────────
+// Customers who placed at least one order with the SA shop.
+// Each customer appears ONCE; buy/sell counts are for SA shop only.
+export const getMyCustomers = async (req, res) => {
+  try {
+    const { status, isFlagged, page = 1, limit = 20 } = req.query;
+    const saId = new mongoose.Types.ObjectId(req.user.id);
+
+    // Aggregate orders for SA shop
+    const matchStage = { adminId: saId };
+
+    const pipeline = [
+      { $match: matchStage },
+      {
+        $group: {
+          _id:         '$customerId',
+          totalOrders: { $sum: 1 },
+          buyOrders:   { $sum: { $cond: [{ $eq: ['$orderType', 'buy']  }, 1, 0] } },
+          sellOrders:  { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
+          totalSpent:  { $sum: { $ifNull: ['$finalizedAmount', '$totalAmount'] } },
+          lastOrder:   { $max: '$createdAt' },
+        },
+      },
+      { $sort: { lastOrder: -1 } },
+      { $skip: (Number(page) - 1) * Number(limit) },
+      { $limit: Number(limit) },
+      {
+        $lookup: {
+          from:         'customers',
+          localField:   '_id',
+          foreignField: '_id',
+          as:           'customer',
+        },
+      },
+      { $unwind: '$customer' },
+    ];
+
+    // Apply customer-level filters
+    if (status)               pipeline.splice(1, 0, { $match: { 'customer.status':    status } });
+    if (isFlagged === 'true') pipeline.splice(1, 0, { $match: { 'customer.isFlagged': true   } });
+
+    // Count pipeline (without pagination)
+    const countPipeline = [
+      { $match: matchStage },
+      { $group: { _id: '$customerId' } },
+      { $count: 'total' },
+    ];
+
+    const [rows, countResult] = await Promise.all([
+      Order.aggregate(pipeline),
+      Order.aggregate(countPipeline),
+    ]);
+
+    const total = countResult[0]?.total ?? 0;
+
+    const customers = rows.map((r) => ({
+      ...r.customer,
+      totalOrders: r.totalOrders,
+      buyOrders:   r.buyOrders,
+      sellOrders:  r.sellOrders,
+      totalSpent:  r.totalSpent,
+      lastOrder:   r.lastOrder,
+    }));
+
+    res.status(200).json({
+      success: true, total,
+      page:  Number(page),
+      pages: Math.ceil(total / Number(limit)),
+      customers,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── UPDATE CUSTOMER STATUS ────────────────────────────────────────────────────
+export const updateCustomerStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const validStatuses = ['pending', 'approved', 'rejected'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
+    }
+
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) return res.status(404).json({ message: 'Customer not found.' });
+
+    customer.status = status;
+    if (status === 'approved') {
+      customer.isActive  = true;
+      customer.approvedBy = req.user.id;
+      customer.approvedAt = new Date();
+    }
+    if (status === 'rejected' || status === 'pending') {
+      customer.isActive = false;
+    }
+    await customer.save();
+
+    await Notification.create({
+      userId:    customer._id,
+      userModel: 'Customer',
+      title:     'Account Status Updated',
+      message:   `Your account status has been updated to ${status}.`,
+      type:      'customer_approval',
+      data:      { customerId: customer._id },
+    });
+
+    res.status(200).json({ success: true, message: `Customer status updated to ${status}.`, customer });
+  } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -565,18 +912,18 @@ export const updateAdmin = async (req, res) => {
     const admin = await Admin.findById(req.params.id);
     if (!admin) return res.status(404).json({ message: 'Admin not found.' });
 
-    if (name           !== undefined) admin.name           = name;
-    if (shopName       !== undefined) admin.shopName       = shopName;
-    if (phoneNumber    !== undefined) admin.phoneNumber    = phoneNumber;
-    if (whatsappNumber !== undefined) admin.whatsappNumber = whatsappNumber;
-    if (address        !== undefined) admin.address        = address;
-    if (city           !== undefined) admin.city           = city;
-    if (isActive       !== undefined) admin.isActive       = isActive;
-    if (diff_24k       !== undefined) admin.diff_24k       = Number(diff_24k);
-    if (diff_2385k     !== undefined) admin.diff_2385k     = Number(diff_2385k);
-    if (diff_silver    !== undefined) admin.diff_silver    = Number(diff_silver);
-    if (buy_diff_24k   !== undefined) admin.buy_diff_24k   = Number(buy_diff_24k);
-    if (buy_diff_2385k !== undefined) admin.buy_diff_2385k = Number(buy_diff_2385k);
+    if (name            !== undefined) admin.name            = name;
+    if (shopName        !== undefined) admin.shopName        = shopName;
+    if (phoneNumber     !== undefined) admin.phoneNumber     = phoneNumber;
+    if (whatsappNumber  !== undefined) admin.whatsappNumber  = whatsappNumber;
+    if (address         !== undefined) admin.address         = address;
+    if (city            !== undefined) admin.city            = city;
+    if (isActive        !== undefined) admin.isActive        = isActive;
+    if (diff_24k        !== undefined) admin.diff_24k        = Number(diff_24k);
+    if (diff_2385k      !== undefined) admin.diff_2385k      = Number(diff_2385k);
+    if (diff_silver     !== undefined) admin.diff_silver     = Number(diff_silver);
+    if (buy_diff_24k    !== undefined) admin.buy_diff_24k    = Number(buy_diff_24k);
+    if (buy_diff_2385k  !== undefined) admin.buy_diff_2385k  = Number(buy_diff_2385k);
     if (buy_diff_silver !== undefined) admin.buy_diff_silver = Number(buy_diff_silver);
     await admin.save();
 
@@ -611,188 +958,6 @@ export const toggleAdminStatus = async (req, res) => {
       message: `Admin ${admin.isActive ? 'activated' : 'deactivated'}.`,
       isActive: admin.isActive,
     });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-// ── ORDER MANAGEMENT ───────────────────────────────────────────────────────────
-export const getAllOrders = async (req, res) => {
-  try {
-    const { status, adminId, page = 1, limit = 20 } = req.query;
-    const query = {};
-    if (status)  query.status  = status;
-    if (adminId) query.adminId = adminId;
-
-    const skip = (Number(page) - 1) * Number(limit);
-    const [orders, total] = await Promise.all([
-      Order.find(query)
-        .populate('customerId', 'name email phoneNumber')
-        .populate('adminId',    'shopName phoneNumber')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit)),
-      Order.countDocuments(query),
-    ]);
-
-    res.status(200).json({
-      success: true, total,
-      page: Number(page),
-      pages: Math.ceil(total / Number(limit)),
-      orders,
-    });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-export const updateOrderStatus = async (req, res) => {
-  try {
-    const { status } = req.body;
-    const validStatuses = ['pending', 'approved', 'rejected', 'completed'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
-    }
-
-    const order = await Order.findById(req.params.id).lean();
-    if (!order) return res.status(404).json({ message: 'Order not found.' });
-
-    const prevStatus = order.status;
-    if (prevStatus === status) {
-      return res.status(400).json({ message: `Order is already ${status}.` });
-    }
-
-    const updateData = { status };
-
-    if (status === 'approved' && prevStatus !== 'approved') {
-      updateData.approvedBy = req.user.id;
-      updateData.approvedAt = new Date();
-    }
-
-    if (status === 'completed' && prevStatus !== 'completed') {
-      updateData.finalizedAmount = order.finalizedAmount || order.totalAmount;
-      updateData.paymentStatus   = 'paid';
-      updateData.paymentTime     = new Date();
-      updateData.priceLocked     = true;
-      updateData.lockedAt        = new Date();
-
-      if (order.adminId) {
-        const admin = await Admin.findById(order.adminId);
-        if (admin) {
-          const orderType = (order.orderType || '').toLowerCase();
-          if (orderType === 'sell') {
-            admin.totalSales  = (admin.totalSales  || 0) + (order.finalizedAmount || order.totalAmount || 0);
-            admin.salesCount  = (admin.salesCount  || 0) + 1;
-          } else if (orderType === 'buy') {
-            admin.totalPurchases = (admin.totalPurchases || 0) + (order.finalizedAmount || order.totalAmount || 0);
-            admin.purchasesCount = (admin.purchasesCount || 0) + 1;
-          }
-          await admin.save();
-        }
-      }
-
-      if (order.customerId) {
-        await Customer.findByIdAndUpdate(order.customerId, {
-          $inc: {
-            totalOrders: 1,
-            totalSpent:  order.finalizedAmount || order.totalAmount || 0,
-          },
-        });
-      }
-    }
-
-    if (status === 'rejected') {
-      updateData.rejectionReason = req.body.rejectionReason || 'Updated by Super Admin';
-    }
-
-    const updatedOrder = await Order.findByIdAndUpdate(req.params.id, updateData, {
-      new: true, runValidators: false,
-    })
-      .populate('customerId', 'name email phoneNumber')
-      .populate('adminId',    'shopName phoneNumber');
-
-    if (!updatedOrder) return res.status(404).json({ message: 'Order not found.' });
-
-    if (order.customerId) {
-      await Notification.create({
-        userId:    order.customerId,
-        userModel: 'Customer',
-        title:     `Order ${status.charAt(0).toUpperCase() + status.slice(1)}`,
-        message:   `Your order status has been updated to ${status}.`,
-        type:      'order',
-        data:      { orderId: order._id },
-      });
-    }
-
-    res.status(200).json({ success: true, message: `Order status updated to ${status}.`, order: updatedOrder });
-  } catch (error) {
-    console.error('updateOrderStatus error:', error.message);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-// ── CUSTOMER MANAGEMENT ────────────────────────────────────────────────────────
-export const getAllCustomers = async (req, res) => {
-  try {
-    const { status, isFlagged, page = 1, limit = 20 } = req.query;
-    const query = {};
-    if (status)               query.status    = status;
-    if (isFlagged === 'true') query.isFlagged = true;
-
-    const skip = (Number(page) - 1) * Number(limit);
-    const [customers, total] = await Promise.all([
-      Customer.find(query)
-        .select('-password')
-        .populate('approvedBy', 'shopName')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit)),
-      Customer.countDocuments(query),
-    ]);
-
-    res.status(200).json({
-      success: true, total,
-      page:  Number(page),
-      pages: Math.ceil(total / Number(limit)),
-      customers,
-    });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-export const updateCustomerStatus = async (req, res) => {
-  try {
-    const { status } = req.body;
-    const validStatuses = ['pending', 'approved', 'rejected'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ message: `Invalid status. Use: ${validStatuses.join(', ')}` });
-    }
-
-    const customer = await Customer.findById(req.params.id);
-    if (!customer) return res.status(404).json({ message: 'Customer not found.' });
-
-    customer.status = status;
-    if (status === 'approved') {
-      customer.isActive  = true;
-      customer.approvedBy = req.user.id;
-      customer.approvedAt = new Date();
-    }
-    if (status === 'rejected' || status === 'pending') {
-      customer.isActive = false;
-    }
-    await customer.save();
-
-    await Notification.create({
-      userId:    customer._id,
-      userModel: 'Customer',
-      title:     'Account Status Updated',
-      message:   `Your account status has been updated to ${status}.`,
-      type:      'customer_approval',
-      data:      { customerId: customer._id },
-    });
-
-    res.status(200).json({ success: true, message: `Customer status updated to ${status}.`, customer });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }

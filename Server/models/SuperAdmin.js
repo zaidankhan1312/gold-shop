@@ -11,9 +11,16 @@ const superAdminSchema = new mongoose.Schema({
   profilePicture: { type: String, default: null },
   cloudinaryPublicId: { type: String, default: null },
   isActive: { type: Boolean, default: true },
+  
   // Super admin's own price adjustments (shown on home page as SA shop)
-  diff_24k: { type: Number, default: 0 },        // PKR added/subtracted per tola for 24K
-  diff_2385k: { type: Number, default: 0 },      // PKR added/subtracted per tola for 23.85K
+  diff_24k: { type: Number, default: 0 },        // PKR added/subtracted per tola for 24K (SELL)
+  diff_2385k: { type: Number, default: 0 },      // PKR added/subtracted per tola for 23.85K (SELL)
+  
+  // ── ADD THESE TWO FIELDS BELOW ──────────────────────────────────────────
+  buy_diff_24k: { type: Number, default: 0 },    // PKR added/subtracted per tola for 24K (BUY)
+  buy_diff_2385k: { type: Number, default: 0 },  // PKR added/subtracted per tola for 23.85K (BUY)
+  // ────────────────────────────────────────────────────────────────────────
+  
   // Super admin's currency adjustments
   currencyDiff: {
     USD: { type: Number, default: 0 },
@@ -23,7 +30,8 @@ const superAdminSchema = new mongoose.Schema({
   shopName: { type: String, default: 'GoldChain HQ' },
   phoneNumber: { type: String, default: null },
   address: { type: String, default: null },
-   // Password reset
+  
+  // Password reset
   resetPasswordToken:   { type: String, default: undefined },
   resetPasswordExpires: { type: Date,   default: undefined },
 }, { timestamps: true });

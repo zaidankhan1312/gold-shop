@@ -33,12 +33,12 @@ export default function Layout() {
       <Sidebar collapsed={collapsed} onCollapsedChange={setCollapsed} />
 
       <div
-        className="flex-1 flex flex-col min-h-screen transition-all duration-300"
+        className="flex-1 flex flex-col min-h-screen transition-all duration-300 min-w-0"
         style={{ marginLeft: sidebarW }}
       >
         <Header sidebarWidth={sidebarW} />
 
-        <main className="flex-1 mt-16 p-6 overflow-auto">
+        <main className="flex-1 mt-16 p-6 overflow-auto min-w-0">
           <Outlet />
         </main>
       </div>

@@ -287,7 +287,7 @@ export default function Sidebar({ collapsed: controlledCollapsed, onCollapsedCha
                             transition-all duration-150 select-none
                             ${isActive
                               ? 'bg-amber-500/15 text-amber-300'
-                              : 'text-white/45 hover:text-white hover:bg-white/[0.06]'
+                              : 'text-white/45 hover:text-white hover:bg-white/6'
                             }
                           `}
                         >

@@ -183,7 +183,7 @@ function CustomerDetailModal({ customer, onClose, onApprove, onReject, onTrust, 
           <div className="p-6 space-y-5">
             {/* Profile */}
             <div className="flex items-center gap-4">
-              <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${getAvatarColor(customer.name)} flex items-center justify-center`}>
+              <div className={`w-16 h-16 rounded-2xl bg-linear-to-br ${getAvatarColor(customer.name)} flex items-center justify-center`}>
                 <span className="text-white font-black text-xl">{getInitials(customer.name)}</span>
               </div>
               <div>
@@ -448,7 +448,7 @@ const handleDeleteCustomer = async (customerId) => {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-50">
           <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, email, or phone..."
@@ -471,7 +471,7 @@ const handleDeleteCustomer = async (customerId) => {
           {filtered.map((customer) => (
             <div key={customer._id} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm hover:shadow-md transition-all">
               <div className="flex items-start gap-3">
-                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${getAvatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+                <div className={`w-12 h-12 rounded-xl bg-linear-to-br ${getAvatarColor(customer.name)} flex items-center justify-center shrink-0`}>
                   <span className="text-white font-black text-sm">{getInitials(customer.name)}</span>
                 </div>
                 <div className="flex-1 min-w-0">

@@ -49,8 +49,16 @@ export const updateOrderStatus = (id, data) =>
   api.patch(`/super-admin/orders/${id}/status`, data);
 
 // ─── Customers ────────────────────────────────────
+
+// All customers system-wide (every registered customer, each once)
+// Order counts aggregated across ALL shops they've traded with
 export const getCustomers = (params) =>
   api.get('/super-admin/customers', { params });
+
+// My customers — only those who placed at least one order with the SA's own shop
+// Buy/sell counts are for SA shop only; each customer appears once
+export const getMyCustomers = (params) =>
+  api.get('/super-admin/customers/my', { params });
 
 export const updateCustomerStatus = (id, data) =>
   api.patch(`/super-admin/customers/${id}/status`, data);
@@ -83,11 +91,10 @@ export const markAllNotificationsRead = () =>
 export const updateSAProfile = (data) =>
   api.put('/super-admin/profile', data);
 
-
-// ─── My Orders (SA's own shop orders) ───────────
+// ─── My Orders (SA's own shop orders) ────────────
 export const getMyOrders = (params) =>
   api.get('/super-admin/orders/my', { params });
 
-// ─── Delete Order ────────────────────────────────
+// ─── Delete Order ─────────────────────────────────
 export const deleteOrder = (id) =>
   api.delete(`/super-admin/orders/${id}`);

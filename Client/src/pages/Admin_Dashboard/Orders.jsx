@@ -645,7 +645,7 @@ export default function AdminOrders() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-50">
           <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
           <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by customer name, phone, or receipt..."

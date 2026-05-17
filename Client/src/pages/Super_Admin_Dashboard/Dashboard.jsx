@@ -965,15 +965,17 @@ export default function Dashboard() {
 
 
 
-        {/* ── Gold price in all currencies (SELL) ── */}
-        {gold?.myPrice_24k != null && Object.keys(currencies).length > 0 && (
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 24K in All Currencies — Sell Rate (per tola)</p>
+       {/* ── Gold price in all currencies (Market) ── */}
+{gold?.basePricePerTolaPKR != null && Object.keys(currencies).length > 0 && (
+  <div>
+    <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 24K — Live Market Price in All Currencies (per tola)</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {Object.entries(currencies).map(([code, info]) => {
-                const meta   = CURRENCY_META[code];
-                const rate   = getCurrencyRate(code, 'sell');
-                const inFX   = rate && gold.myPrice_24k ? gold.myPrice_24k / rate : null;
+  const meta   = CURRENCY_META[code];
+  const rate   = info?.rate ?? null;   // raw live rate, no adjustment
+  const inFX   = rate && gold.basePricePerTolaPKR
+    ? gold.basePricePerTolaPKR / rate
+    : null;
                 return (
                   <div key={code}
                     className="bg-white border border-amber-100 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
@@ -990,18 +992,49 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* ── Gold price in all currencies (BUY) ── */}
-        {gold?.myBuyPrice_24k != null && Object.keys(currencies).length > 0 && (
+   {/* ── Gold 23.85K in all currencies ── */}
+        {gold?.basePricePerTolaPKR != null && Object.keys(currencies).length > 0 && (
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 24K in All Currencies — Buy Rate (per tola)</p>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Gold 23.85K — Live Market Price in All Currencies (per tola)</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               {Object.entries(currencies).map(([code, info]) => {
-                const meta   = CURRENCY_META[code];
-                const rate   = getCurrencyRate(code, 'buy');
-                const inFX   = rate && gold.myBuyPrice_24k ? gold.myBuyPrice_24k / rate : null;
+                const meta    = CURRENCY_META[code];
+                const rate    = info?.rate ?? null;
+                const base2385 = gold?.base2385PerTolaPKR
+                  ?? (gold.basePricePerTolaPKR != null
+                    ? Math.round(gold.basePricePerTolaPKR * (23.85 / 24))
+                    : null);
+                const inFX = rate && base2385 ? base2385 / rate : null;
                 return (
                   <div key={code}
-                    className="bg-white border border-blue-100 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
+                    className="bg-white border border-orange-100 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
+                    <p className="text-2xl leading-none mb-2">{meta?.flag ?? "🌐"}</p>
+                    <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
+                    <p className="text-base font-black text-gray-900 mt-1.5">
+                      {meta?.symbol}{inFX != null ? fmt(inFX, 2) : "—"}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ── Silver in all currencies ── */}
+        {silver?.basePricePerTolaPKR != null && Object.keys(currencies).length > 0 && (
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-gray-400 mb-4">Silver 999 — Live Market Price in All Currencies (per tola)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {Object.entries(currencies).map(([code, info]) => {
+                const meta  = CURRENCY_META[code];
+                const rate  = info?.rate ?? null;
+                const inFX  = rate && silver.basePricePerTolaPKR
+                  ? silver.basePricePerTolaPKR / rate
+                  : null;
+                return (
+                  <div key={code}
+                    className="bg-white border border-slate-200 rounded-2xl p-4 text-center shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
                     <p className="text-2xl leading-none mb-2">{meta?.flag ?? "🌐"}</p>
                     <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">{code}</p>
                     <p className="text-base font-black text-gray-900 mt-1.5">

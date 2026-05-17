@@ -11,7 +11,7 @@ const MarketRatesSection = ({ marketPrices }) => {
     .filter((c) => marketPrices?.currencies?.[c])
     .map((code) => ({
       code,
-      rate: marketPrices.currencies[code].adjustedRate ?? marketPrices.currencies[code].rate,
+      rate: marketPrices.currencies[code].rate,
       name: getCurrencyName(code),
       flag: getFlag(code),
     }));

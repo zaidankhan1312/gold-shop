@@ -10,7 +10,7 @@ const CurrencyTicker = ({ currencies }) => {
     .filter((code) => currencies?.[code])
     .map((code) => ({
       code,
-      rate: currencies[code].adjustedRate || currencies[code].rate,
+      rate: currencies[code].rate,
       name: getCurrencyName(code),
     }));
 

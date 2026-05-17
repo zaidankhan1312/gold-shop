@@ -8,14 +8,47 @@ import Currency   from '../models/Currency.js';
 import { fetchAllPrices, applyPriceDifference } from '../utils/goldPriceCalculator.js';
 import { generateWhatsAppLink }                  from '../utils/whatsapp.js';
 
+// ─── Shared helpers ───────────────────────────────────────────────────────────
+
+const buildCurrencyMap = (currencies) => {
+  const map = {};
+  currencies.forEach((c) => { map[c.currency] = c; });
+  return map;
+};
+
+const buildCurrencyResponse = (liveCurrencies, currencyMap) =>
+  Object.fromEntries(
+    Object.entries(liveCurrencies).map(([code, data]) => {
+      const dbC = currencyMap[code];
+      return [code, {
+        rate:     data.rate,
+        sellRate: data.rate + (dbC?.difference     ?? 0),
+        buyRate:  data.rate + (dbC?.buy_difference ?? 0),
+        name:     data.name,
+        symbol:   data.symbol,
+      }];
+    })
+  );
+
+const buildShopPrices = (basePKR_24k, base2385, baseSilver, doc) => ({
+  sell_24k:    applyPriceDifference(basePKR_24k, doc.diff_24k        ?? 0),
+  sell_2385k:  applyPriceDifference(base2385,    doc.diff_2385k      ?? 0),
+  buy_24k:     applyPriceDifference(basePKR_24k, doc.buy_diff_24k    ?? 0),
+  buy_2385k:   applyPriceDifference(base2385,    doc.buy_diff_2385k  ?? 0),
+  sell_silver: applyPriceDifference(baseSilver,  doc.diff_silver     ?? 0),
+  buy_silver:  applyPriceDifference(baseSilver,  doc.buy_diff_silver ?? 0),
+});
+
+// ─── GET HOME PAGE ────────────────────────────────────────────────────────────
+
 export const getHomePage = async (req, res) => {
   try {
     const [admins, superAdmins, livePrices, currencies, pictures] = await Promise.all([
       Admin.find({ isActive: true }).select(
-        'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k'
+        'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
       ),
       SuperAdmin.find({ isActive: true }).select(
-        'shopName phoneNumber address city diff_24k diff_2385k profilePicture'
+        'shopName phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver profilePicture'
       ),
       fetchAllPrices(),
       Currency.find(),
@@ -24,63 +57,42 @@ export const getHomePage = async (req, res) => {
         .limit(20),
     ]);
 
-    const currencyMap   = {};
-    currencies.forEach((c) => { currencyMap[c.currency] = c; });
-
+    const currencyMap = buildCurrencyMap(currencies);
     const basePKR_24k = livePrices.gold.pricePerTolaPKR;
     const base2385    = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
+    const baseSilver  = livePrices.silver.pricePerTolaPKR;
 
-    // ── Regular shops (admins) ──
     const adminShops = admins.map((a) => ({
-      id:        a._id,
-      shopName:  a.shopName,
-      shopLogo:  a.shopLogo,
-      phoneNumber: a.phoneNumber,
-      address:   a.address,
-      city:      a.city,
-      shopType:  'admin',          // distinguish on frontend
-      prices: {
-        gold_24k:   applyPriceDifference(basePKR_24k, a.diff_24k),
-        gold_2385k: applyPriceDifference(base2385,    a.diff_2385k),
-        diff_24k:   a.diff_24k,
-        diff_2385k: a.diff_2385k,
-      },
-      whatsappLink: generateWhatsAppLink(
+      id:             a._id,
+      shopName:       a.shopName,
+      shopLogo:       a.shopLogo,
+      phoneNumber:    a.phoneNumber,
+      whatsappNumber: a.whatsappNumber || a.phoneNumber,
+      address:        a.address,
+      city:           a.city,
+      shopType:       'admin',
+      prices:         buildShopPrices(basePKR_24k, base2385, baseSilver, a),
+      whatsappLink:   generateWhatsAppLink(
         a.whatsappNumber || a.phoneNumber || '',
         `Hello ${a.shopName}, I would like to inquire about gold prices.`
       ),
     }));
 
-    // ── Super Admin shops ──
     const saShops = superAdmins.map((sa) => ({
-      id:        sa._id,
-      shopName:  sa.shopName || 'GoldChain HQ',
-      shopLogo:  sa.profilePicture || null,
-      phoneNumber: sa.phoneNumber,
-      address:   sa.address,
-      city:      sa.city,
-      shopType:  'super_admin',    // distinguish on frontend
-      prices: {
-        gold_24k:   applyPriceDifference(basePKR_24k, sa.diff_24k   ?? 0),
-        gold_2385k: applyPriceDifference(base2385,    sa.diff_2385k ?? 0),
-        diff_24k:   sa.diff_24k   ?? 0,
-        diff_2385k: sa.diff_2385k ?? 0,
-      },
-      whatsappLink: generateWhatsAppLink(
-        sa.phoneNumber || '',
+      id:             sa._id,
+      shopName:       sa.shopName || 'GoldChain HQ',
+      shopLogo:       sa.profilePicture || null,
+      phoneNumber:    sa.phoneNumber,
+      whatsappNumber: sa.whatsappNumber || sa.phoneNumber,
+      address:        sa.address,
+      city:           sa.city,
+      shopType:       'super_admin',
+      prices:         buildShopPrices(basePKR_24k, base2385, baseSilver, sa),
+      whatsappLink:   generateWhatsAppLink(
+        sa.whatsappNumber || sa.phoneNumber || '',
         `Hello ${sa.shopName || 'GoldChain HQ'}, I would like to inquire about gold prices.`
       ),
     }));
-
-    // SA shops appear first, then regular shops
-    const shops = [...saShops, ...adminShops];
-
-    const adjustedCurrencies = Object.fromEntries(
-      Object.entries(livePrices.currencies).map(([code, data]) => {
-        const dbC = currencyMap[code];
-        return [code, { ...data, adjustedRate: data.rate + (dbC?.difference || 0) }];
-      })
-    );
 
     res.status(200).json({
       success: true,
@@ -91,13 +103,13 @@ export const getHomePage = async (req, res) => {
           per_tola_PKR_2385k: base2385,
         },
         silver: {
-          per_oz_USD:    livePrices.silver.priceUSD,
-          per_tola_PKR:  livePrices.silver.pricePerTolaPKR,
+          per_oz_USD:   livePrices.silver.priceUSD,
+          per_tola_PKR: baseSilver,
         },
-        currencies:  adjustedCurrencies,
+        currencies: buildCurrencyResponse(livePrices.currencies, currencyMap),
         lastUpdated: livePrices.timestamp,
       },
-      shops,
+      shops: [...saShops, ...adminShops],
       pictures,
       policy: 'Price locked at time of payment. If payment is not received promptly, current market price applies at time of visit.',
     });
@@ -106,33 +118,103 @@ export const getHomePage = async (req, res) => {
   }
 };
 
+// ─── GET LIVE PRICES ──────────────────────────────────────────────────────────
+
 export const getLivePrices = async (req, res) => {
   try {
     const [livePrices, currencies] = await Promise.all([fetchAllPrices(), Currency.find()]);
-    const currencyMap = {};
-    currencies.forEach((c) => { currencyMap[c.currency] = c; });
-
+    const currencyMap = buildCurrencyMap(currencies);
     const basePKR_24k = livePrices.gold.pricePerTolaPKR;
     const base2385    = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
 
     res.status(200).json({
       success: true,
       gold: {
-        priceUSD:              livePrices.gold.priceUSD,
-        pricePerTola_24k_PKR:  basePKR_24k,
+        priceUSD:               livePrices.gold.priceUSD,
+        pricePerTola_24k_PKR:   basePKR_24k,
         pricePerTola_2385k_PKR: base2385,
       },
       silver: {
         priceUSD:        livePrices.silver.priceUSD,
         pricePerTolaPKR: livePrices.silver.pricePerTolaPKR,
       },
-      currencies: Object.fromEntries(
-        Object.entries(livePrices.currencies).map(([code, data]) => {
-          const dbC = currencyMap[code];
-          return [code, { ...data, adjustedRate: data.rate + (dbC?.difference || 0) }];
-        })
-      ),
+      currencies: buildCurrencyResponse(livePrices.currencies, currencyMap),
       timestamp: livePrices.timestamp,
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ─── GET SHOP DETAIL (public — no auth required) ──────────────────────────────
+
+export const getShopDetail = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    let shopDoc  = null;
+    let shopType = 'admin';
+
+    shopDoc = await Admin.findOne({ _id: id, isActive: true }).select(
+      'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
+    );
+
+    if (!shopDoc) {
+      shopDoc = await SuperAdmin.findOne({ _id: id, isActive: true }).select(
+        'shopName profilePicture phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
+      );
+      shopType = shopDoc ? 'super_admin' : null;
+    }
+
+    if (!shopDoc) return res.status(404).json({ message: 'Shop not found.' });
+
+    const [livePrices, currencies, pictures] = await Promise.all([
+      fetchAllPrices(),
+      Currency.find(),
+      Picture.find({
+        uploadedBy:     shopDoc._id,
+        uploaderModel:  shopType === 'admin' ? 'Admin' : 'SuperAdmin',
+        showOnHomePage: true,
+        isActive:       true,
+      }).sort({ createdAt: -1 }).limit(20),
+    ]);
+
+    const currencyMap = buildCurrencyMap(currencies);
+    const basePKR_24k = livePrices.gold.pricePerTolaPKR;
+    const base2385    = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
+    const baseSilver  = livePrices.silver.pricePerTolaPKR;
+    const shopLogo    = shopType === 'admin' ? shopDoc.shopLogo : shopDoc.profilePicture;
+
+    res.status(200).json({
+      success: true,
+      shop: {
+        id:             shopDoc._id,
+        shopName:       shopDoc.shopName || 'GoldChain HQ',
+        shopLogo:       shopLogo || null,
+        phoneNumber:    shopDoc.phoneNumber,
+        whatsappNumber: shopDoc.whatsappNumber || shopDoc.phoneNumber,
+        address:        shopDoc.address,
+        city:           shopDoc.city,
+        shopType,
+        prices:         buildShopPrices(basePKR_24k, base2385, baseSilver, shopDoc),
+        currencies:     buildCurrencyResponse(livePrices.currencies, currencyMap),
+        whatsappLink:   generateWhatsAppLink(
+          shopDoc.whatsappNumber || shopDoc.phoneNumber || '',
+          `Hello ${shopDoc.shopName || 'GoldChain HQ'}, I would like to inquire about gold prices.`
+        ),
+      },
+      pictures,
+      marketPrices: {
+        gold: {
+          per_oz_USD:         livePrices.gold.priceUSD,
+          per_tola_PKR_24k:   basePKR_24k,
+          per_tola_PKR_2385k: base2385,
+        },
+        silver: {
+          per_oz_USD:   livePrices.silver.priceUSD,
+          per_tola_PKR: baseSilver,
+        },
+      },
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });

@@ -219,24 +219,33 @@ export const updatePriceDifference = async (req, res) => {
 export const updateSilverPriceDifference = async (req, res) => {
   try {
     const { diff_silver, buy_diff_silver } = req.body;
-
+ 
     if (diff_silver === undefined && buy_diff_silver === undefined) {
       return res.status(400).json({ message: 'diff_silver or buy_diff_silver must be provided.' });
     }
-
+ 
+    // ── 1. Load the SuperAdmin and update the fields on the document ─────────
+    const sa = await SuperAdmin.findById(req.user.id);
+    if (!sa) return res.status(404).json({ message: 'Super admin not found.' });
+ 
+    if (diff_silver     !== undefined) sa.diff_silver     = Number(diff_silver);
+    if (buy_diff_silver !== undefined) sa.buy_diff_silver = Number(buy_diff_silver);
+    await sa.save();  // ← this is the missing line that caused the bug
+ 
+    // ── 2. Fetch live silver price ────────────────────────────────────────────
     const [silverUSD, dollarPKR] = await Promise.all([
       fetchSilverPriceUSD(),
       fetchDollarRatePKR(),
     ]);
     const basePKR = calculatePricePerTola(silverUSD, dollarPKR);
-
-    const { sellDiff: prevSell, buyDiff: prevBuy } = await latestSilverDiffs();
-    const sellDiff = diff_silver     !== undefined ? Number(diff_silver)     : prevSell;
-    const buyDiff  = buy_diff_silver !== undefined ? Number(buy_diff_silver) : prevBuy;
-
+ 
+    const sellDiff = sa.diff_silver;
+    const buyDiff  = sa.buy_diff_silver;
+ 
     const adjSell = applyPriceDifference(basePKR, sellDiff);
     const adjBuy  = applyPriceDifference(basePKR, buyDiff);
-
+ 
+    // ── 3. Write Price history record ─────────────────────────────────────────
     await Price.create({
       type:                    'silver',
       originalPriceUSD:        silverUSD,
@@ -248,12 +257,13 @@ export const updateSilverPriceDifference = async (req, res) => {
       adjustedBuyPrice_silver: adjBuy,
       lastUpdatedBy:           req.user.id,
     });
-
-    const isBuySide  = buy_diff_silver !== undefined;
-    const notifMsg   = isBuySide
+ 
+    // ── 4. Notify admins ──────────────────────────────────────────────────────
+    const isBuySide = buy_diff_silver !== undefined;
+    const notifMsg  = isBuySide
       ? `Silver 999 buy price updated. Buy price: PKR ${adjBuy.toLocaleString()}/tola`
       : `Silver 999 sell price updated. Sell price: PKR ${adjSell.toLocaleString()}/tola`;
-
+ 
     const admins = await Admin.find({ isActive: true });
     if (admins.length) {
       await Notification.insertMany(admins.map((a) => ({
@@ -265,7 +275,7 @@ export const updateSilverPriceDifference = async (req, res) => {
         data:      { diff_silver: sellDiff, buy_diff_silver: buyDiff },
       })));
     }
-
+ 
     res.status(200).json({
       success: true,
       message: `Silver 999 ${isBuySide ? 'buy' : 'sell'} price updated.`,

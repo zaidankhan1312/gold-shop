@@ -1,37 +1,46 @@
 // components/HomePage/ShopCard.jsx
+import { useNavigate } from 'react-router-dom';
 
-const ShopCard = ({ shop, index }) => {
-  const formatPKR = (n) =>
-    n != null ? `PKR ${Number(n).toLocaleString('en-PK', { maximumFractionDigits: 0 })}` : '—';
+const CURRENCY_ORDER   = ['USD', 'SAR', 'AED', 'GBP', 'EUR'];
+const CURRENCY_FLAGS   = { USD: '🇺🇸', SAR: '🇸🇦', AED: '🇦🇪', GBP: '🇬🇧', EUR: '🇪🇺' };
 
-  const diff24k = shop.prices?.diff_24k;
-  const diff2385 = shop.prices?.diff_2385k;
+const ShopCard = ({ shop, currencies, index }) => {
+  const navigate = useNavigate();
+  const fmt = (n) =>
+    n != null ? Number(n).toLocaleString('en-PK', { maximumFractionDigits: 0 }) : '—';
+
+  const availableCurrencies = CURRENCY_ORDER.filter((c) => currencies?.[c]);
+
+  const handleCardClick = (e) => {
+    // Don't navigate if they clicked a link/button (WhatsApp, Call)
+    if (e.target.closest('a') || e.target.closest('button')) return;
+    navigate(`/shop/${shop.id}`);
+  };
 
   return (
     <div
-      className="group relative rounded-xl border border-[#c9a84c]/15 overflow-hidden transition-all duration-500 hover:border-[#c9a84c]/40 hover:-translate-y-1 hover:shadow-2xl"
+      onClick={handleCardClick}
+      className="group relative rounded-xl border border-[#c9a84c]/15 overflow-hidden transition-all duration-500 hover:border-[#c9a84c]/40 hover:-translate-y-1 hover:shadow-2xl cursor-pointer"
       style={{
         background: 'linear-gradient(145deg, #0e0b06 0%, #080603 100%)',
         boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
         animationDelay: `${index * 80}ms`,
       }}
     >
-      {/* Top gold shimmer on hover */}
+      {/* Top shimmer on hover */}
       <div
         className="absolute top-0 left-0 right-0 h-px opacity-0 group-hover:opacity-100 transition-opacity duration-500"
         style={{ background: 'linear-gradient(to right, transparent, #c9a84c, transparent)' }}
       />
-
-      {/* Glow bg on hover */}
       <div
         className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
         style={{ background: 'radial-gradient(circle at 50% 0%, rgba(201,168,76,0.04) 0%, transparent 60%)' }}
       />
 
-      <div className="relative p-5 sm:p-6">
-        {/* Shop header */}
-        <div className="flex items-start gap-4 mb-5">
-          {/* Logo / avatar */}
+      <div className="relative p-5 sm:p-6 space-y-5">
+
+        {/* ── Shop header ── */}
+        <div className="flex items-start gap-4">
           <div className="shrink-0">
             {shop.shopLogo ? (
               <img
@@ -71,39 +80,117 @@ const ShopCard = ({ shop, index }) => {
             </div>
           </div>
 
-          {/* Verified badge */}
-          <div className="shrink-0">
+          <div className="flex flex-col items-end gap-1.5 shrink-0">
             <span
               className="inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-full font-medium tracking-wide"
-              style={{ background: 'rgba(201,168,76,0.1)', color: '#c9a84c', border: '1px solid rgba(201,168,76,0.2)' }}
+              style={{
+                background: 'rgba(201,168,76,0.1)',
+                color: '#c9a84c',
+                border: '1px solid rgba(201,168,76,0.2)',
+              }}
             >
               ✓ Verified
+            </span>
+            {/* "View Details" hint */}
+            <span
+              className="text-[9px] font-medium opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center gap-0.5"
+              style={{ color: '#4a3e20' }}
+            >
+              View details →
             </span>
           </div>
         </div>
 
-        {/* Price grid */}
-        <div className="grid grid-cols-2 gap-2 mb-5">
-          <PriceBox
-            label="24K Gold / Tola"
-            price={formatPKR(shop.prices?.gold_24k)}
-            diff={diff24k}
-            accent="#c9a84c"
-          />
-          <PriceBox
-            label="23.85K / Tola"
-            price={formatPKR(shop.prices?.gold_2385k)}
-            diff={diff2385}
-            accent="#b8964a"
-          />
+        {/* ── Gold & Silver price table ── */}
+        <div>
+          {/* Column headers */}
+          <div className="grid grid-cols-3 gap-2 mb-2 px-1">
+            <div />
+            <p className="text-[10px] text-center font-bold uppercase tracking-widest"
+              style={{ color: 'rgba(201,168,76,0.6)' }}>
+              Sell
+            </p>
+            <p className="text-[10px] text-center font-bold uppercase tracking-widest"
+              style={{ color: 'rgba(106,171,156,0.6)' }}>
+              Buy
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <PriceRow
+              label="24K Gold"
+              sell={`PKR ${fmt(shop.prices?.sell_24k)}`}
+              buy={`PKR ${fmt(shop.prices?.buy_24k)}`}
+            />
+            <PriceRow
+              label="23.85K Gold"
+              sell={`PKR ${fmt(shop.prices?.sell_2385k)}`}
+              buy={`PKR ${fmt(shop.prices?.buy_2385k)}`}
+            />
+            <PriceRow
+              label="Silver 999"
+              sell={`PKR ${fmt(shop.prices?.sell_silver)}`}
+              buy={`PKR ${fmt(shop.prices?.buy_silver)}`}
+            />
+          </div>
         </div>
 
-        {/* Divider */}
-        <div className="border-t border-[#c9a84c]/10 mb-4" />
+        {/* ── Currency rates ── */}
+        {availableCurrencies.length > 0 && (
+          <div
+            className="rounded-lg p-3 space-y-2"
+            style={{
+              background: 'rgba(106,171,156,0.04)',
+              border: '1px solid rgba(106,171,156,0.12)',
+            }}
+          >
+            {/* Currency column headers */}
+            <div className="grid grid-cols-3 gap-2 px-1 mb-1">
+              <div />
+              <p className="text-[10px] text-center font-bold uppercase tracking-widest"
+                style={{ color: 'rgba(201,168,76,0.6)' }}>
+                Sell
+              </p>
+              <p className="text-[10px] text-center font-bold uppercase tracking-widest"
+                style={{ color: 'rgba(106,171,156,0.6)' }}>
+                Buy
+              </p>
+            </div>
 
-        {/* Actions */}
+            {availableCurrencies.map((code) => {
+              const info = currencies[code];
+              return (
+                <div key={code} className="grid grid-cols-3 gap-2 items-center">
+                  {/* Currency label */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm leading-none">{CURRENCY_FLAGS[code]}</span>
+                    <span className="text-xs font-bold" style={{ color: '#8b7340' }}>{code}</span>
+                  </div>
+                  {/* Sell rate */}
+                  <p
+                    className="text-center font-mono text-xs font-semibold"
+                    style={{ color: '#c9a84c' }}
+                  >
+                    {info?.sellRate != null ? Number(info.sellRate).toFixed(2) : '—'}
+                  </p>
+                  {/* Buy rate */}
+                  <p
+                    className="text-center font-mono text-xs font-semibold"
+                    style={{ color: '#6aab9c' }}
+                  >
+                    {info?.buyRate != null ? Number(info.buyRate).toFixed(2) : '—'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── Divider ── */}
+        <div className="border-t border-[#c9a84c]/10" />
+
+        {/* ── Action buttons ── */}
         <div className="flex gap-2">
-          {/* WhatsApp button */}
           {shop.whatsappLink && (
             <a
               href={shop.whatsappLink}
@@ -122,7 +209,6 @@ const ShopCard = ({ shop, index }) => {
             </a>
           )}
 
-          {/* Phone button */}
           {shop.phoneNumber && (
             <a
               href={`tel:${shop.phoneNumber}`}
@@ -140,32 +226,57 @@ const ShopCard = ({ shop, index }) => {
               Call
             </a>
           )}
+
+          {/* View details button */}
+          <button
+            onClick={() => navigate(`/shop/${shop.id}`)}
+            className="flex items-center justify-center px-3 py-2.5 rounded-lg text-sm transition-all duration-300 hover:opacity-90 active:scale-95"
+            style={{
+              border: '1px solid rgba(201,168,76,0.15)',
+              color: '#4a3e20',
+              background: 'rgba(201,168,76,0.03)',
+            }}
+            title="View full shop details"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
         </div>
+
       </div>
     </div>
   );
 };
 
-const PriceBox = ({ label, price, diff, accent }) => {
-  const diffNum = Number(diff);
-  const hasDiff = diffNum !== 0 && !isNaN(diffNum);
-
-  return (
+const PriceRow = ({ label, sell, buy }) => (
+  <div className="grid grid-cols-3 gap-2 items-center">
+    <p className="text-[11px] font-medium truncate" style={{ color: '#6b6040' }}>
+      {label}
+    </p>
     <div
-      className="rounded-lg p-3"
-      style={{ background: 'rgba(201,168,76,0.04)', border: `1px solid rgba(201,168,76,0.1)` }}
+      className="rounded-md px-2 py-1.5 text-center"
+      style={{
+        background: 'rgba(201,168,76,0.06)',
+        border: '1px solid rgba(201,168,76,0.12)',
+      }}
     >
-      <p className="text-[10px] text-[#6b6040] uppercase tracking-wider mb-1">{label}</p>
-      <p className="font-mono font-bold text-sm leading-tight" style={{ color: accent }}>
-        {price}
+      <p className="font-mono font-bold text-xs leading-tight" style={{ color: '#c9a84c' }}>
+        {sell}
       </p>
-      {hasDiff && (
-        <p className={`text-[10px] mt-0.5 font-medium ${diffNum > 0 ? 'text-red-400' : 'text-emerald-400'}`}>
-          {diffNum > 0 ? `+${diffNum}` : diffNum} PKR
-        </p>
-      )}
     </div>
-  );
-};
+    <div
+      className="rounded-md px-2 py-1.5 text-center"
+      style={{
+        background: 'rgba(106,171,156,0.06)',
+        border: '1px solid rgba(106,171,156,0.12)',
+      }}
+    >
+      <p className="font-mono font-bold text-xs leading-tight" style={{ color: '#6aab9c' }}>
+        {buy}
+      </p>
+    </div>
+  </div>
+);
 
 export default ShopCard;

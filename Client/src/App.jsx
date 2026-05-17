@@ -20,6 +20,7 @@ import NotFound from "./pages/NotFound";
 import HomePage from "./pages/home/HomePage";
 import RegisterPage from "./pages/auth/RegisterPage";
 import ShopDetailPage from "./pages/home/ShopDetailPage";
+import PlaceOrderPage from "./pages/home/PlaceOrderPage";  // ← ADD THIS
 
 // Super Admin Pages
 import Dashboard from "./pages/Super_Admin_Dashboard/Dashboard";
@@ -49,6 +50,9 @@ import AdminNotifications from "./pages/Admin_Dashboard/Notifications";
 import AdminProfile       from "./pages/Admin_Dashboard/Profile";
 import AdminPrices        from "./pages/Admin_Dashboard/Prices";
 
+// Customer Pages
+import CustomerOrders from "./pages/home/MyOrders";
+
 function App() {
   return (
     <Router>
@@ -57,12 +61,23 @@ function App() {
           {/* ─── Public Routes ──────────────────────────────── */}
           <Route path="/" element={<HomePage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/shops/:id" element={<ShopDetailPage />} />
+          <Route path="/shop/:id" element={<ShopDetailPage />} />
 
           {/* Auth */}
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
+
+          {/* ─── Protected Routes (any logged-in user) ──────── */}
+          <Route element={<ProtectedRoute />}>
+            {/* Place Order - full page form with Navbar */}
+            <Route path="/shop/:id/order" element={<PlaceOrderPage />} />
+          </Route>
+
+          {/* ─── Customer Routes ────────────────────────────── */}
+          <Route element={<ProtectedRoute />}>
+  <Route path="/my-orders" element={<CustomerOrders />} />
+</Route>
 
           {/* ─── Super Admin Routes ─────────────────────────── */}
           <Route element={<ProtectedRoute requiredRole="super_admin" />}>
@@ -76,11 +91,10 @@ function App() {
               <Route path="/super-admin/orders/my-orders"  element={<MyOrders />} />
               <Route path="/super-admin/orders/all-orders" element={<AllOrders />} />
 
-              {/* Customers — split into two pages matching the sidebar */}
+              {/* Customers */}
               <Route path="/super-admin/customers/my-customers"  element={<MyCustomers />} />
               <Route path="/super-admin/customers/all-customers" element={<AllCustomers />} />
 
-              {/* Redirect bare /super-admin/customers to my-customers */}
               <Route
                 path="/super-admin/customers"
                 element={<Navigate to="/super-admin/customers/my-customers" replace />}

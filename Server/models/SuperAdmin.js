@@ -2,38 +2,62 @@
 // models/SuperAdmin.js
 // ============================================================
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import bcrypt   from 'bcryptjs';
 
 const superAdminSchema = new mongoose.Schema({
-  name: { type: String, required: true, trim: true },
+  name:  { type: String, required: true, trim: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true, minlength: 8 },
-  profilePicture: { type: String, default: null },
+
+  // ── Shop identity ─────────────────────────────────────────────────────────
+  shopName:           { type: String, default: 'GoldChain HQ' },
+  profilePicture:     { type: String, default: null },
   cloudinaryPublicId: { type: String, default: null },
+
+  // ── Contact & location ────────────────────────────────────────────────────
+  phoneNumber:    { type: String, default: null },
+  whatsappNumber: { type: String, default: null },
+  address:        { type: String, default: null },
+  city:           { type: String, default: null },
+
+  // ── Status ────────────────────────────────────────────────────────────────
   isActive: { type: Boolean, default: true },
-  
-  // Super admin's own price adjustments (shown on home page as SA shop)
-  diff_24k: { type: Number, default: 0 },        // PKR added/subtracted per tola for 24K (SELL)
-  diff_2385k: { type: Number, default: 0 },      // PKR added/subtracted per tola for 23.85K (SELL)
-  
-  // ── ADD THESE TWO FIELDS BELOW ──────────────────────────────────────────
-  buy_diff_24k: { type: Number, default: 0 },    // PKR added/subtracted per tola for 24K (BUY)
-  buy_diff_2385k: { type: Number, default: 0 },  // PKR added/subtracted per tola for 23.85K (BUY)
-  // ────────────────────────────────────────────────────────────────────────
-  
-  // Super admin's currency adjustments
+
+  // ── Gold sell price differences (customer buys from shop) ─────────────────
+  diff_24k:    { type: Number, default: 0 },
+  diff_2385k:  { type: Number, default: 0 },
+  diff_silver: { type: Number, default: 0 },
+
+  // ── Gold buy price differences (customer sells to shop) ───────────────────
+  buy_diff_24k:    { type: Number, default: 0 },
+  buy_diff_2385k:  { type: Number, default: 0 },
+  buy_diff_silver: { type: Number, default: 0 },
+
+  // ── Currency adjustments ──────────────────────────────────────────────────
   currencyDiff: {
     USD: { type: Number, default: 0 },
     SAR: { type: Number, default: 0 },
     AED: { type: Number, default: 0 },
+    EUR: { type: Number, default: 0 },
+    GBP: { type: Number, default: 0 },
   },
-  shopName: { type: String, default: 'GoldChain HQ' },
-  phoneNumber: { type: String, default: null },
-  address: { type: String, default: null },
-  
-  // Password reset
-  resetPasswordToken:   { type: String, default: undefined },
-  resetPasswordExpires: { type: Date,   default: undefined },
+  currencyBuyDiff: {
+    USD: { type: Number, default: 0 },
+    SAR: { type: Number, default: 0 },
+    AED: { type: Number, default: 0 },
+    EUR: { type: Number, default: 0 },
+    GBP: { type: Number, default: 0 },
+  },
+
+  // ── Analytics counters ────────────────────────────────────────────────────
+  totalSales:     { type: Number, default: 0 },
+  totalPurchases: { type: Number, default: 0 },
+  salesCount:     { type: Number, default: 0 },
+  purchasesCount: { type: Number, default: 0 },
+
+  // ── Password reset ────────────────────────────────────────────────────────
+  resetPasswordToken:   { type: String,  default: undefined },
+  resetPasswordExpires: { type: Date,    default: undefined },
 }, { timestamps: true });
 
 superAdminSchema.pre('save', async function (next) {

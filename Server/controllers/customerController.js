@@ -75,17 +75,21 @@ export const getAllShops = async (req, res) => {
   try {
     const [admins, superAdmins, livePrices, currencies] = await Promise.all([
       Admin.find({ isActive: true }).select('-password -diff_silver -currencyDiff -createdBy'),
-      SuperAdmin.find({ isActive: true }).select('shopName phoneNumber address city diff_24k diff_2385k profilePicture'),
+      SuperAdmin.find({ isActive: true }).select(
+        // ↓ FIX: added diff_silver, buy_diff_24k, buy_diff_2385k, buy_diff_silver
+        'shopName phoneNumber whatsappNumber address city profilePicture diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
+      ),
       fetchAllPrices(),
       Currency.find(),
     ]);
-
+ 
     const currencyMap = {};
     currencies.forEach((c) => { currencyMap[c.currency] = c; });
-
+ 
     const basePKR_24k = livePrices.gold.pricePerTolaPKR;
     const base2385    = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
-
+    const baseSilver  = livePrices.silver.pricePerTolaPKR;
+ 
     // Regular admin shops
     const adminShops = admins.map((a) => ({
       id:             a._id,
@@ -97,37 +101,45 @@ export const getAllShops = async (req, res) => {
       city:           a.city,
       shopType:       'admin',
       prices: {
-        gold_24k:   { basePrice: basePKR_24k, finalPrice: applyPriceDifference(basePKR_24k, a.diff_24k),   diff: a.diff_24k   },
-        gold_2385k: { basePrice: base2385,    finalPrice: applyPriceDifference(base2385,    a.diff_2385k), diff: a.diff_2385k },
+        sell_24k:    applyPriceDifference(basePKR_24k, a.diff_24k    ?? 0),
+        sell_2385k:  applyPriceDifference(base2385,    a.diff_2385k  ?? 0),
+        buy_24k:     applyPriceDifference(basePKR_24k, a.buy_diff_24k    ?? 0),
+        buy_2385k:   applyPriceDifference(base2385,    a.buy_diff_2385k  ?? 0),
+        sell_silver: applyPriceDifference(baseSilver,  a.diff_silver     ?? 0),
+        buy_silver:  applyPriceDifference(baseSilver,  a.buy_diff_silver ?? 0),
       },
       whatsappLink: generateWhatsAppLink(
         a.whatsappNumber || a.phoneNumber || '',
         `Hello, I'm interested in buying/selling gold.`
       ),
     }));
-
-    // Super admin shops
+ 
+    // Super admin shops — FIX: now includes silver sell/buy prices
     const saShops = superAdmins.map((sa) => ({
-      id:          sa._id,
-      shopName:    sa.shopName || 'GoldChain HQ',
-      shopLogo:    sa.profilePicture || null,
-      phoneNumber: sa.phoneNumber,
-      whatsappNumber: sa.phoneNumber,
-      address:     sa.address,
-      city:        sa.city,
-      shopType:    'super_admin',
+      id:             sa._id,
+      shopName:       sa.shopName || 'GoldChain HQ',
+      shopLogo:       sa.profilePicture || null,
+      phoneNumber:    sa.phoneNumber,
+      whatsappNumber: sa.whatsappNumber || sa.phoneNumber,
+      address:        sa.address,
+      city:           sa.city,
+      shopType:       'super_admin',
       prices: {
-        gold_24k:   { basePrice: basePKR_24k, finalPrice: applyPriceDifference(basePKR_24k, sa.diff_24k   ?? 0), diff: sa.diff_24k   ?? 0 },
-        gold_2385k: { basePrice: base2385,    finalPrice: applyPriceDifference(base2385,    sa.diff_2385k ?? 0), diff: sa.diff_2385k ?? 0 },
+        sell_24k:    applyPriceDifference(basePKR_24k, sa.diff_24k        ?? 0),
+        sell_2385k:  applyPriceDifference(base2385,    sa.diff_2385k      ?? 0),
+        buy_24k:     applyPriceDifference(basePKR_24k, sa.buy_diff_24k    ?? 0),
+        buy_2385k:   applyPriceDifference(base2385,    sa.buy_diff_2385k  ?? 0),
+        sell_silver: applyPriceDifference(baseSilver,  sa.diff_silver     ?? 0), // ← FIX
+        buy_silver:  applyPriceDifference(baseSilver,  sa.buy_diff_silver ?? 0), // ← FIX
       },
       whatsappLink: generateWhatsAppLink(
-        sa.phoneNumber || '',
+        sa.whatsappNumber || sa.phoneNumber || '',
         `Hello, I'm interested in buying/selling gold.`
       ),
     }));
-
+ 
     const shops = [...saShops, ...adminShops];
-
+ 
     res.status(200).json({
       success: true,
       marketPrices: {
@@ -201,131 +213,161 @@ export const getShopById = async (req, res) => {
 };
 
 // ── PLACE ORDER ───────────────────────────────────────────
-// REQUIREMENT: Customer MUST be logged in (JWT protected route).
-// The middleware already enforces authentication; this adds explicit
-// status checks so unregistered callers get a clear rejection.
+// ── PLACE ORDER ───────────────────────────────────────────
 export const placeOrder = async (req, res) => {
   try {
-    // Auth guard — req.user is set by JWT middleware.
-    // If route isn't protected somehow, reject explicitly.
     if (!req.user || !req.user.id) {
       return res.status(401).json({
-        message: 'You must be logged in to place an order. Please register or log in first.',
+        message: 'You must be logged in to place an order.',
       });
     }
 
     const { adminId, orderType, metalType, carat, quantity, unit, paymentMethod, notes } = req.body;
 
-    const customer = await Customer.findById(req.user.id);
-    if (!customer) {
-      return res.status(401).json({ message: 'Customer account not found. Please register first.' });
-    }
-    if (!customer.isActive || customer.status !== 'approved') {
-      return res.status(403).json({ message: 'Your account must be approved before placing orders.' });
-    }
-    if (customer.isFlagged) {
-      return res.status(403).json({ message: 'Your account has been flagged. Please contact the shop.' });
+    // Allow any logged-in user (customer, admin, super_admin) to place an order
+    let userModel = 'Customer';
+    let userId = req.user.id;
+    let userName = req.user.name || req.user.shopName || 'User';
+    
+    // If user is a customer, check their status
+    if (req.user.role === 'customer') {
+      const customer = await Customer.findById(req.user.id);
+      if (!customer) {
+        return res.status(401).json({ message: 'Customer account not found.' });
+      }
+      if (!customer.isActive || customer.status !== 'approved') {
+        return res.status(403).json({ message: 'Your account must be approved before placing orders.' });
+      }
+      if (customer.isFlagged) {
+        return res.status(403).json({ message: 'Your account has been flagged.' });
+      }
+      userName = customer.name;
+    } else if (req.user.role === 'admin') {
+      userModel = 'Admin';
+      const admin = await Admin.findById(req.user.id);
+      if (admin) userName = admin.shopName || admin.name;
+    } else if (req.user.role === 'super_admin') {
+      userModel = 'SuperAdmin';
+      const sa = await SuperAdmin.findById(req.user.id);
+      if (sa) userName = sa.shopName || sa.name;
     }
 
-    // Resolve shop — can be Admin or SuperAdmin
-    let shopDoc  = null;
+    // Prevent buying/selling from own shop
+    if (req.user.id === adminId) {
+      return res.status(400).json({ message: 'You cannot buy from or sell to your own shop.' });
+    }
+
+    // Resolve shop
+    let shopDoc = null;
     let shopType = 'admin';
-
     shopDoc = await Admin.findOne({ _id: adminId, isActive: true });
     if (!shopDoc) {
-      shopDoc  = await SuperAdmin.findOne({ _id: adminId, isActive: true });
+      shopDoc = await SuperAdmin.findOne({ _id: adminId, isActive: true });
       shopType = shopDoc ? 'super_admin' : null;
     }
     if (!shopDoc) return res.status(404).json({ message: 'Shop not found or inactive.' });
 
     // Get live market prices
-    const livePrices   = await fetchAllPrices();
-    const basePKR_24k  = livePrices.gold.pricePerTolaPKR;
-    const base2385     = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
+    const livePrices = await fetchAllPrices();
+    const basePKR_24k = livePrices.gold.pricePerTolaPKR;
+    const base2385 = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
 
+    // Determine price based on order type
     let basePricePerTola, adminDiff;
+    
     if (metalType === 'gold') {
-      if (carat === '24k') { basePricePerTola = basePKR_24k; adminDiff = shopDoc.diff_24k   ?? 0; }
-      else                 { basePricePerTola = base2385;    adminDiff = shopDoc.diff_2385k ?? 0; }
+      if (carat === '24k') {
+        basePricePerTola = basePKR_24k;
+        // IMPORTANT: If user is BUYING from shop, use shop's SELL price (diff_24k)
+        // If user is SELLING to shop, use shop's BUY price (buy_diff_24k)
+        adminDiff = orderType === 'buy' 
+          ? (shopDoc.diff_24k ?? 0)      // Shop's sell price (user buys from shop)
+          : (shopDoc.buy_diff_24k ?? 0); // Shop's buy price (user sells to shop)
+      } else {
+        basePricePerTola = base2385;
+        adminDiff = orderType === 'buy'
+          ? (shopDoc.diff_2385k ?? 0)
+          : (shopDoc.buy_diff_2385k ?? 0);
+      }
     } else {
       basePricePerTola = livePrices.silver.pricePerTolaPKR;
-      adminDiff        = shopDoc.diff_silver ?? 0;
+      adminDiff = orderType === 'buy'
+        ? (shopDoc.diff_silver ?? 0)
+        : (shopDoc.buy_diff_silver ?? 0);
     }
 
     const finalPricePerTola = applyPriceDifference(basePricePerTola, adminDiff);
-    const { tola, gram }    = convertQuantity(Number(quantity), unit);
-    const totalAmount       = calculateTotalPrice(Number(quantity), unit, finalPricePerTola);
+    const { tola, gram } = convertQuantity(Number(quantity), unit);
+    const totalAmount = calculateTotalPrice(Number(quantity), unit, finalPricePerTola);
 
-    const orderStatus = customer.isTrusted ? 'approved' : 'pending';
+    // Check if user is a trusted customer for auto-approval
+    let isTrusted = false;
+    if (req.user.role === 'customer') {
+      const customer = await Customer.findById(req.user.id);
+      isTrusted = customer?.isTrusted || false;
+    }
+
+    const orderStatus = isTrusted ? 'approved' : 'pending';
 
     const order = await Order.create({
-      customerId:           req.user.id,
-      adminId,                            // Stores SA._id or Admin._id
+      customerId: req.user.id,
+      adminId,
       orderType,
       metalType,
       carat,
-      quantity:             Number(quantity),
+      quantity: Number(quantity),
       unit,
-      quantityInTola:       tola,
-      quantityInGram:       gram,
-      marketPriceUSD:       livePrices.gold.priceUSD,
-      dollarRatePKR:        livePrices.currencies.USD.rate,
-      basePricePerTolaPKR:  basePricePerTola,
-      adminDiffPKR:         adminDiff,
+      quantityInTola: tola,
+      quantityInGram: gram,
+      marketPriceUSD: livePrices.gold.priceUSD,
+      dollarRatePKR: livePrices.currencies.USD.rate,
+      basePricePerTolaPKR: basePricePerTola,
+      adminDiffPKR: adminDiff,
       finalPricePerTolaPKR: finalPricePerTola,
       totalAmount,
-      paymentMethod:        paymentMethod || 'cash',
-      notes:                notes         || null,
-      status:               orderStatus,
+      paymentMethod: paymentMethod || 'cash',
+      notes: notes || null,
+      status: orderStatus,
       ...(orderStatus === 'approved' && { approvedBy: adminId, approvedAt: new Date() }),
     });
 
-    // Notify shop (admin or SA)
-    if (orderStatus === 'pending') {
-      const notifTarget   = shopType === 'admin' ? 'Admin' : 'SuperAdmin';
-      await Notification.create({
-        userId:    adminId,
-        userModel: notifTarget,
-        title:     'New Order Received',
-        message:   `${customer.name} wants to ${orderType} ${quantity} ${unit} of ${metalType} (${carat}). Total: PKR ${totalAmount.toLocaleString()}`,
-        type:      'order',
-        data:      { orderId: order._id, customerId: req.user.id, totalAmount },
-      });
-    }
-
-    // Always notify customer
+    // Notify shop
+    const notifTarget = shopType === 'admin' ? 'Admin' : 'SuperAdmin';
+    const shopName = shopDoc.shopName || 'Shop';
+    
     await Notification.create({
-      userId:    req.user.id,
-      userModel: 'Customer',
-      title:     orderStatus === 'approved' ? 'Order Auto-Approved!' : 'Order Placed!',
-      message:   orderStatus === 'approved'
-        ? `As a trusted customer, your order has been auto-approved. Total: PKR ${totalAmount.toLocaleString()}`
-        : `Your order has been placed and is awaiting shop approval.`,
-      type:  'order',
-      data:  { orderId: order._id, totalAmount },
+      userId: adminId,
+      userModel: notifTarget,
+      title: 'New Order Request',
+      message: `${userName} wants to ${orderType} ${quantity} ${unit} of ${metalType} (${carat}). Total: PKR ${totalAmount.toLocaleString()}`,
+      type: 'order',
+      data: { orderId: order._id, customerId: req.user.id, totalAmount },
     });
 
-    // Update primaryAdminId on first order
-    if (!customer.primaryAdminId) {
-      customer.primaryAdminId = adminId;
-      await customer.save();
-    }
+    // Notify the requester
+    await Notification.create({
+      userId: req.user.id,
+      userModel: userModel,
+      title: 'Request Sent!',
+      message: `Your ${orderType} request for ${quantity} ${unit} of ${metalType} has been sent to ${shopName}. Waiting for approval.`,
+      type: 'order',
+      data: { orderId: order._id, totalAmount },
+    });
 
     res.status(201).json({
       success: true,
-      message: orderStatus === 'approved'
-        ? 'Order placed and auto-approved (trusted customer)'
-        : 'Order placed successfully, awaiting shop approval.',
+      message: `Your ${orderType} request has been sent to ${shopName}. They will review and respond shortly.`,
       order: {
         id: order._id,
         orderType, metalType, carat,
         quantity, unit,
         quantityInTola: tola,
         quantityInGram: gram,
-        pricePerTola:   finalPricePerTola,
+        pricePerTola: finalPricePerTola,
         totalAmount,
-        status:         order.status,
-        createdAt:      order.createdAt,
+        status: order.status,
+        shopName: shopName,
+        createdAt: order.createdAt,
       },
     });
   } catch (error) {

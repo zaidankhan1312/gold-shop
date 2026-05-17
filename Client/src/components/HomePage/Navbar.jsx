@@ -1,4 +1,3 @@
-// components/HomePage/Navbar.jsx
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -20,7 +19,6 @@ const Navbar = () => {
     return () => window.removeEventListener('scroll', handler);
   }, []);
 
-  // Fetch full customer profile when a customer is logged in
   useEffect(() => {
     if (user && user.role === 'customer') {
       getProfile()
@@ -43,22 +41,20 @@ const Navbar = () => {
     return '/login';
   };
 
-const handleProfileUpdate = async (updated) => {
-  // Re-fetch the full profile from the server to ensure everything is up to date
-  try {
-    const res = await getProfile();
-    if (res.data?.customer) {
-      setProfileData(res.data.customer);
-    } else {
-      setProfileData(updated);   // fallback to what the modal returned
+  const handleProfileUpdate = async (updated) => {
+    try {
+      const res = await getProfile();
+      if (res.data?.customer) {
+        setProfileData(res.data.customer);
+      } else {
+        setProfileData(updated);
+      }
+    } catch {
+      setProfileData(updated);
     }
-  } catch {
-    setProfileData(updated);     // if fetch fails, use the modal's data
-  }
-  setEditModalOpen(false);
-};
+    setEditModalOpen(false);
+  };
 
-  // Generate initials for the avatar
   const displayName = profileData?.name || user?.name || user?.email || '';
   const initials = displayName
     .split(' ')
@@ -119,6 +115,16 @@ const handleProfileUpdate = async (updated) => {
               className="text-[#8b7340] hover:text-[#c9a84c] text-sm transition-colors duration-200 tracking-wide">
               Shops
             </a>
+
+            {/* Customer "My Orders" link - visible only when logged in as customer */}
+          {user && (
+  <Link
+    to="/my-orders"
+    className="text-[#8b7340] hover:text-[#c9a84c] text-sm transition-colors duration-200 tracking-wide"
+  >
+    My Orders
+  </Link>
+)}
 
             {user ? (
               <div className="flex items-center gap-3">
@@ -185,15 +191,24 @@ const handleProfileUpdate = async (updated) => {
                           </div>
                         )}
                         {user.role === 'customer' && (
-                          <button
-                            onClick={() => {
-                              setEditModalOpen(true);
-                              setProfileDropdown(false);
-                            }}
-                            className="w-full py-2 rounded-lg text-xs font-bold transition-all duration-200 hover:opacity-90"
-                            style={{ background: 'rgba(201,168,76,0.15)', color: '#c9a84c', border: '1px solid rgba(201,168,76,0.25)' }}>
-                            ✏️ Edit Profile
-                          </button>
+                          <>
+                            <Link
+                              to="/my-orders"
+                              onClick={() => setProfileDropdown(false)}
+                              className="w-full py-2 rounded-lg text-xs font-bold transition-all duration-200 hover:opacity-90 block text-center mb-2"
+                              style={{ background: 'rgba(201,168,76,0.15)', color: '#c9a84c', border: '1px solid rgba(201,168,76,0.25)' }}>
+                              📋 My Orders
+                            </Link>
+                            <button
+                              onClick={() => {
+                                setEditModalOpen(true);
+                                setProfileDropdown(false);
+                              }}
+                              className="w-full py-2 rounded-lg text-xs font-bold transition-all duration-200 hover:opacity-90"
+                              style={{ background: 'rgba(201,168,76,0.15)', color: '#c9a84c', border: '1px solid rgba(201,168,76,0.25)' }}>
+                              ✏️ Edit Profile
+                            </button>
+                          </>
                         )}
                         <button
                           onClick={handleLogout}
@@ -251,6 +266,14 @@ const handleProfileUpdate = async (updated) => {
           >
             <a href="#rates" className="text-[#8b7340] text-sm py-1" onClick={() => setMenuOpen(false)}>Rates</a>
             <a href="#shops" className="text-[#8b7340] text-sm py-1" onClick={() => setMenuOpen(false)}>Shops</a>
+            
+            {/* Customer My Orders in mobile menu */}
+            {user && user.role === 'customer' && (
+              <Link to="/my-orders" className="text-[#8b7340] text-sm py-1" onClick={() => setMenuOpen(false)}>
+                My Orders
+              </Link>
+            )}
+
             {user ? (
               <>
                 {(user.role === 'super_admin' || user.role === 'admin') && (
@@ -272,15 +295,20 @@ const handleProfileUpdate = async (updated) => {
                   </div>
                 )}
                 {user.role === 'customer' && (
-                  <button
-                    onClick={() => {
-                      setEditModalOpen(true);
-                      setMenuOpen(false);
-                    }}
-                    className="text-[#c9a84c] text-sm py-1 text-left"
-                  >
-                    ✏️ Edit Profile
-                  </button>
+                  <>
+                    <Link to="/my-orders" className="text-[#c9a84c] text-sm py-1" onClick={() => setMenuOpen(false)}>
+                      📋 My Orders
+                    </Link>
+                    <button
+                      onClick={() => {
+                        setEditModalOpen(true);
+                        setMenuOpen(false);
+                      }}
+                      className="text-[#c9a84c] text-sm py-1 text-left"
+                    >
+                      ✏️ Edit Profile
+                    </button>
+                  </>
                 )}
                 <button onClick={handleLogout} className="text-left text-[#8b7340] text-sm py-1">Logout</button>
               </>

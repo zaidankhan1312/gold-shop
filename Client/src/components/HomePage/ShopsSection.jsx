@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react';
 import ShopCard from './ShopCard';
 
-const ShopsSection = ({ shops }) => {
+const ShopsSection = ({ shops, currencies }) => {
   const [search, setSearch] = useState('');
   const [cityFilter, setCityFilter] = useState('all');
 
@@ -104,7 +104,7 @@ const ShopsSection = ({ shops }) => {
         {filtered.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filtered.map((shop, i) => (
-              <ShopCard key={shop.id} shop={shop} index={i} />
+              <ShopCard key={shop.id} shop={shop} currencies={currencies} index={i} />
             ))}
           </div>
         ) : (

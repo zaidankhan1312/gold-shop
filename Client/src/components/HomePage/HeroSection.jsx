@@ -123,14 +123,14 @@ const HeroSection = ({ marketPrices, lastUpdated }) => {
             sub={formatUSD(marketPrices?.silver?.per_oz_USD) + ' / oz'}
             accent="#a8a8b0"
           />
-          <PriceCard
-            label="USD Rate"
-            value={marketPrices?.currencies?.USD?.adjustedRate
-              ? `PKR ${Number(marketPrices.currencies.USD.adjustedRate).toFixed(2)}`
-              : '—'}
-            sub="Per Dollar"
-            accent="#6aab9c"
-          />
+         <PriceCard
+  label="USD Rate"
+  value={marketPrices?.currencies?.USD?.rate
+    ? `PKR ${Number(marketPrices.currencies.USD.rate).toFixed(2)}`
+    : '—'}
+  sub="Per Dollar"
+  accent="#6aab9c"
+/>
         </div>
 
         {/* Policy note */}

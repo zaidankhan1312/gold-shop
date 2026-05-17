@@ -16,6 +16,8 @@ export default function Login() {
   const location = useLocation();
 
   const successMessage = location.state?.message || "";
+  // Get the page they came from (e.g., shop page they wanted to order from)
+  const from = location.state?.from || "/";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -31,7 +33,8 @@ export default function Login() {
       } else if (userData.role === "admin") {
         navigate("/admin");
       } else if (userData.role === "customer") {
-        navigate("/");
+        // Redirect back to the page they came from, or home
+        navigate(from);
       } else {
         navigate("/");
       }
@@ -52,6 +55,11 @@ export default function Login() {
           <p className="text-gray-300 mt-2">
             Sign in to your account
           </p>
+          {from !== "/" && (
+            <p className="text-amber-400/70 text-xs mt-2">
+              Login required to continue
+            </p>
+          )}
         </div>
 
         {successMessage && (
@@ -100,13 +108,19 @@ export default function Login() {
             {loadingBtn ? "Signing In..." : "Sign In"}
           </Button>
 
-          <div className="text-center pt-1">
+          <div className="text-center pt-1 space-y-2">
             <Link
               to="/forgot-password"
-              className="text-gold-400 hover:underline text-sm"
+              className="text-gold-400 hover:underline text-sm block"
             >
               Forgot password?
             </Link>
+            <p className="text-gray-400 text-sm">
+              Don't have an account?{" "}
+              <Link to="/register" className="text-amber-400 hover:underline font-semibold">
+                Register
+              </Link>
+            </p>
           </div>
         </form>
       </div>

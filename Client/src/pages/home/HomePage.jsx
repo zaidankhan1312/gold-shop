@@ -94,7 +94,7 @@ const HomePage = () => {
 
       {/* Shops */}
       <div id="shops">
-        <ShopsSection shops={data?.shops || []} />
+        <ShopsSection shops={data?.shops || []} currencies={data?.marketPrices?.currencies} />
       </div>
 
       {/* Stale data warning */}

@@ -93,7 +93,7 @@ function Toast({ msg, type, onClose }) {
   if (!msg) return null;
   return (
     <div
-      className={`fixed bottom-6 right-6 z-[60] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-semibold max-w-sm
+      className={`fixed bottom-6 right-6 z-60 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-semibold max-w-sm
         ${type === "error" ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`}
       style={{ animation: "slideUp 0.25s ease" }}
     >
@@ -167,7 +167,7 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
         )}
         <div className="flex-1 min-w-0">
           <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider leading-none">{label}</p>
-          <p className={`text-sm font-semibold mt-1 break-words ${accent ?? "text-gray-800"}`}>{value}</p>
+          <p className={`text-sm font-semibold mt-1 wrap-break-word ${accent ?? "text-gray-800"}`}>{value}</p>
         </div>
       </div>
     ) : null;
@@ -403,7 +403,7 @@ function CustomerCard({ customer, onView }) {
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all duration-200">
       <div className="flex items-start gap-3">
-        <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+        <div className={`w-11 h-11 rounded-xl bg-linear-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
           <span className="text-white font-black text-sm">{initials(customer.name)}</span>
         </div>
         <div className="flex-1 min-w-0">
@@ -776,12 +776,12 @@ export default function AllCustomers() {
                       {/* Customer */}
                       <td className="px-5 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">
-                          <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${avatarColor(c.name)} flex items-center justify-center shrink-0`}>
+                          <div className={`w-9 h-9 rounded-xl bg-linear-to-br ${avatarColor(c.name)} flex items-center justify-center shrink-0`}>
                             <span className="text-white font-black text-xs">{initials(c.name)}</span>
                           </div>
                           <div className="min-w-0">
                             <p className="font-black text-gray-900 text-sm leading-tight">{c.name}</p>
-                            <p className="text-xs text-gray-400 truncate max-w-[140px]">{c.email}</p>
+                            <p className="text-xs text-gray-400 truncate max-w-35">{c.email}</p>
                           </div>
                         </div>
                       </td>

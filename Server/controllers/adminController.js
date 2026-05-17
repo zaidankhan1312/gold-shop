@@ -40,8 +40,8 @@ export const getDashboard = async (req, res) => {
     const currencyMap = {};
     currencies.forEach(c => { currencyMap[c.currency] = c; });
 
-    const basePKR_24k  = livePrices.gold.pricePerTolaPKR;
-    const base2385     = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
+    const basePKR_24k    = livePrices.gold.pricePerTolaPKR;
+    const base2385       = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
     const basePKR_silver = livePrices.silver.pricePerTolaPKR;
 
     const [pendingOrders, pendingCustomers, totalCustomers, totalOrders] = await Promise.all([
@@ -50,6 +50,33 @@ export const getDashboard = async (req, res) => {
       Customer.countDocuments({ primaryAdminId: adminId, status: 'approved' }),
       Order.countDocuments({ adminId }),
     ]);
+
+    // ── Build currency entries ────────────────────────────
+    // Admin's rates are: pure live rate + admin's OWN diff only.
+    // The SA diff belongs to the SA's shop only — it does NOT apply to admin shops.
+    const currencyEntries = Object.fromEntries(
+      Object.entries(livePrices.currencies).map(([code, data]) => {
+        // Pure live rate from exchange API (no SA adjustments)
+        const liveRate = data.rate;
+
+        // Admin's own sell/buy diffs — default to 0 safely
+        const adminDiff    = Number(admin.currencyDiff?.[code]    ?? 0) || 0;
+        const adminBuyDiff = Number(admin.currencyBuyDiff?.[code] ?? 0) || 0;
+
+        // Admin's final rates = live + admin's own diff only
+        const adjustedRate = liveRate + adminDiff;
+        const buyRate      = liveRate + adminBuyDiff;
+
+        return [code, {
+          ...data,
+          liveRate,        // raw live rate
+          adjustedRate,    // admin sell rate (live + adminDiff)
+          buyRate,         // admin buy rate (live + adminBuyDiff)
+          adminDiff,       // admin's own sell diff (for display)
+          adminBuyDiff,    // admin's own buy diff (for display)
+        }];
+      })
+    );
 
     res.status(200).json({
       success: true,
@@ -60,10 +87,10 @@ export const getDashboard = async (req, res) => {
           basePricePerTola_2385k: base2385,
 
           // Sell prices (customer buys from shop)
-          myPrice_24k:    applyPriceDifference(basePKR_24k, admin.diff_24k),
-          myPrice_2385k:  applyPriceDifference(base2385,    admin.diff_2385k),
-          diff_24k:       admin.diff_24k   ?? 0,
-          diff_2385k:     admin.diff_2385k ?? 0,
+          myPrice_24k:   applyPriceDifference(basePKR_24k, admin.diff_24k   ?? 0),
+          myPrice_2385k: applyPriceDifference(base2385,    admin.diff_2385k ?? 0),
+          diff_24k:      admin.diff_24k   ?? 0,
+          diff_2385k:    admin.diff_2385k ?? 0,
 
           // Buy prices (customer sells to shop)
           myBuyPrice_24k:   applyPriceDifference(basePKR_24k, admin.buy_diff_24k   ?? 0),
@@ -72,41 +99,18 @@ export const getDashboard = async (req, res) => {
           buy_diff_2385k:   admin.buy_diff_2385k ?? 0,
         },
         silver: {
-          priceUSD:       livePrices.silver.priceUSD,
+          priceUSD:         livePrices.silver.priceUSD,
           basePricePerTola: basePKR_silver,
 
           // Sell
-          myPrice:    applyPriceDifference(basePKR_silver, admin.diff_silver    ?? 0),
+          myPrice:     applyPriceDifference(basePKR_silver, admin.diff_silver    ?? 0),
           diff_silver: admin.diff_silver ?? 0,
 
           // Buy
-          myBuyPrice:       applyPriceDifference(basePKR_silver, admin.buy_diff_silver ?? 0),
-          buy_diff_silver:  admin.buy_diff_silver ?? 0,
+          myBuyPrice:      applyPriceDifference(basePKR_silver, admin.buy_diff_silver ?? 0),
+          buy_diff_silver: admin.buy_diff_silver ?? 0,
         },
-        // Build currency map: liveRate + SA diff + admin sell diff + admin buy diff
-        currencies: Object.fromEntries(
-          Object.entries(livePrices.currencies).map(([code, data]) => {
-            const dbC        = currencyMap[code];
-            const adminDiff  = admin.currencyDiff?.[code]    ?? 0;
-            const saDiff     = dbC?.difference                ?? 0;
-            const sellDiff   = adminDiff + saDiff;
-
-            const adminBuyDiff = admin.currencyBuyDiff?.[code] ?? 0;
-            const saBuyDiff    = dbC?.buy_difference            ?? 0;
-            const buyDiff      = adminBuyDiff + saBuyDiff;
-
-            return [code, {
-              ...data,
-              liveRate:      data.rate,
-              adjustedRate:  data.rate + sellDiff,
-              buyRate:       data.rate + buyDiff,
-              adminDiff,
-              saDiff,
-              adminBuyDiff,
-              saBuyDiff,
-            }];
-          })
-        ),
+        currencies: currencyEntries,
         lastUpdated: livePrices.timestamp,
       },
       shopInfo: {
@@ -125,33 +129,28 @@ export const getDashboard = async (req, res) => {
 };
 
 // ── PRICE DIFFERENCE ──────────────────────────────────────
-// Handles sell diffs, buy diffs, and sell + buy currency diffs for ALL 5 currencies
 export const updatePriceDifference = async (req, res) => {
   try {
     const {
-      // Sell diffs
       diff_24k, diff_2385k, diff_silver,
-      // Buy diffs
       buy_diff_24k, buy_diff_2385k, buy_diff_silver,
-      // Currency sell diffs
       currencyDiff,
-      // Currency buy diffs
       currencyBuyDiff,
     } = req.body;
 
     const admin = await Admin.findById(req.user.id);
 
-    // ── Gold/Silver sell diffs ────────────────────────────
+    // Sell diffs
     if (diff_24k       !== undefined) admin.diff_24k       = Number(diff_24k);
     if (diff_2385k     !== undefined) admin.diff_2385k     = Number(diff_2385k);
     if (diff_silver    !== undefined) admin.diff_silver    = Number(diff_silver);
 
-    // ── Gold/Silver buy diffs ─────────────────────────────
+    // Buy diffs
     if (buy_diff_24k    !== undefined) admin.buy_diff_24k    = Number(buy_diff_24k);
     if (buy_diff_2385k  !== undefined) admin.buy_diff_2385k  = Number(buy_diff_2385k);
     if (buy_diff_silver !== undefined) admin.buy_diff_silver = Number(buy_diff_silver);
 
-    // ── Currency sell diffs (all 5 currencies) ────────────
+    // Currency sell diffs (all 5)
     if (currencyDiff && typeof currencyDiff === 'object') {
       for (const code of SUPPORTED_CURRENCIES) {
         if (currencyDiff[code] !== undefined) {
@@ -160,7 +159,7 @@ export const updatePriceDifference = async (req, res) => {
       }
     }
 
-    // ── Currency buy diffs (all 5 currencies) ─────────────
+    // Currency buy diffs (all 5)
     if (currencyBuyDiff && typeof currencyBuyDiff === 'object') {
       for (const code of SUPPORTED_CURRENCIES) {
         if (currencyBuyDiff[code] !== undefined) {
@@ -175,11 +174,11 @@ export const updatePriceDifference = async (req, res) => {
       success: true,
       message: 'Price differences updated',
       data: {
-        diff_24k:       admin.diff_24k,
-        diff_2385k:     admin.diff_2385k,
-        diff_silver:    admin.diff_silver,
-        buy_diff_24k:   admin.buy_diff_24k,
-        buy_diff_2385k: admin.buy_diff_2385k,
+        diff_24k:        admin.diff_24k,
+        diff_2385k:      admin.diff_2385k,
+        diff_silver:     admin.diff_silver,
+        buy_diff_24k:    admin.buy_diff_24k,
+        buy_diff_2385k:  admin.buy_diff_2385k,
         buy_diff_silver: admin.buy_diff_silver,
       },
     });
@@ -237,7 +236,7 @@ export const getAllCustomers = async (req, res) => {
   try {
     const { status, isTrusted, isFlagged } = req.query;
     const query = { primaryAdminId: req.user.id };
-    if (status)              query.status    = status;
+    if (status)               query.status    = status;
     if (isTrusted === 'true') query.isTrusted = true;
     if (isFlagged === 'true') query.isFlagged = true;
 
@@ -635,13 +634,13 @@ export const updatePicture = async (req, res) => {
     const picture = await Picture.findOne({ _id: req.params.id, uploadedBy: req.user.id, uploaderModel: 'Admin' });
     if (!picture) return res.status(404).json({ message: 'Picture not found or you do not have permission to edit it' });
 
-    if (title         !== undefined) picture.title         = title || null;
-    if (description   !== undefined) picture.description   = description || null;
-    if (type          !== undefined) picture.type          = type;
-    if (weight        !== undefined) picture.weight        = weight ? Number(weight) : null;
-    if (price         !== undefined) picture.price         = price ? Number(price) : null;
+    if (title          !== undefined) picture.title          = title || null;
+    if (description    !== undefined) picture.description    = description || null;
+    if (type           !== undefined) picture.type           = type;
+    if (weight         !== undefined) picture.weight         = weight ? Number(weight) : null;
+    if (price          !== undefined) picture.price          = price ? Number(price)  : null;
     if (showOnHomePage !== undefined) picture.showOnHomePage = showOnHomePage;
-    if (showToAdmins  !== undefined) picture.showToAdmins  = showToAdmins;
+    if (showToAdmins   !== undefined) picture.showToAdmins   = showToAdmins;
 
     await picture.save();
     res.status(200).json({ success: true, message: 'Picture updated successfully', picture });
@@ -695,8 +694,8 @@ export const getAnalytics = async (req, res) => {
       success: true,
       shopInfo: { shopName: admin.shopName, totalSales: admin.totalSales, totalPurchases: admin.totalPurchases },
       customers: { total: totalCustomers, pending: pendingCustomers, trusted: trustedCustomers },
-      orders: { total: totalOrders, pending: pendingOrders, approved: approvedOrders, completed: completedOrders, rejected: rejectedOrders },
-      revenue: { totalSales: admin.totalSales, totalPurchases: admin.totalPurchases, salesCount: admin.salesCount, purchasesCount: admin.purchasesCount },
+      orders:    { total: totalOrders, pending: pendingOrders, approved: approvedOrders, completed: completedOrders, rejected: rejectedOrders },
+      revenue:   { totalSales: admin.totalSales, totalPurchases: admin.totalPurchases, salesCount: admin.salesCount, purchasesCount: admin.purchasesCount },
       recentOrders,
       monthlyTrend,
     });

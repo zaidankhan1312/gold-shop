@@ -727,7 +727,7 @@ export default function AdminPrices() {
               { label: "23.85K — Sell Price", price: gold?.myPrice_2385k, diff: gold?.diff_2385k, live: goldBase2385, grad: "from-amber-50 to-orange-100", border: "border-amber-200", text: "text-amber-700" },
               { label: "Silver 999 — Sell Price", price: silver?.myPrice, diff: silver?.diff_silver, live: silverBase, grad: "from-slate-50 to-gray-100", border: "border-slate-200", text: "text-slate-700" },
             ].map(({ label, price, diff, live: lv, grad, border, text }) => (
-              <div key={label} className={`bg-gradient-to-br ${grad} border ${border} rounded-2xl p-5`}>
+              <div key={label} className={`bg-linear-to-br ${grad} border ${border} rounded-2xl p-5`}>
                 <p className={`text-xs font-bold uppercase tracking-widest ${text} mb-2`}>{label}</p>
                 <p className="text-3xl font-bold text-gray-900">{price != null ? `PKR ${fmt(price)}` : "—"}</p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
@@ -750,7 +750,7 @@ export default function AdminPrices() {
               { label: "23.85K — Buy Price", price: gold?.myBuyPrice_2385k, diff: gold?.buy_diff_2385k, live: goldBase2385, grad: "from-sky-50 to-blue-100", border: "border-sky-200", text: "text-sky-700" },
               { label: "Silver 999 — Buy Price", price: silver?.myBuyPrice, diff: silver?.buy_diff_silver, live: silverBase, grad: "from-cyan-50 to-blue-50", border: "border-cyan-200", text: "text-cyan-700" },
             ].map(({ label, price, diff, live: lv, grad, border, text }) => (
-              <div key={label} className={`bg-gradient-to-br ${grad} border ${border} rounded-2xl p-5`}>
+              <div key={label} className={`bg-linear-to-br ${grad} border ${border} rounded-2xl p-5`}>
                 <p className={`text-xs font-bold uppercase tracking-widest ${text} mb-2`}>{label}</p>
                 <p className="text-3xl font-bold text-gray-900">{price != null ? `PKR ${fmt(price)}` : "—"}</p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">

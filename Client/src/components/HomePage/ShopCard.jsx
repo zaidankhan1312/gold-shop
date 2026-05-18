@@ -9,7 +9,7 @@ const ShopCard = ({ shop, currencies, index }) => {
   const fmt = (n) =>
     n != null ? Number(n).toLocaleString('en-PK', { maximumFractionDigits: 0 }) : '—';
 
-  const availableCurrencies = CURRENCY_ORDER.filter((c) => currencies?.[c]);
+  const availableCurrencies = CURRENCY_ORDER.filter((c) => shop.currencies?.[c]);
 
   const handleCardClick = (e) => {
     // Don't navigate if they clicked a link/button (WhatsApp, Call)
@@ -158,7 +158,7 @@ const ShopCard = ({ shop, currencies, index }) => {
             </div>
 
             {availableCurrencies.map((code) => {
-              const info = currencies[code];
+             const info = shop.currencies[code];
               return (
                 <div key={code} className="grid grid-cols-3 gap-2 items-center">
                   {/* Currency label */}

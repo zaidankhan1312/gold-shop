@@ -212,7 +212,7 @@ export const getShopById = async (req, res) => {
   }
 };
 
-// ── PLACE ORDER ───────────────────────────────────────────
+
 // ── PLACE ORDER ───────────────────────────────────────────
 export const placeOrder = async (req, res) => {
   try {
@@ -224,23 +224,14 @@ export const placeOrder = async (req, res) => {
 
     const { adminId, orderType, metalType, carat, quantity, unit, paymentMethod, notes } = req.body;
 
-    // Allow any logged-in user (customer, admin, super_admin) to place an order
     let userModel = 'Customer';
-    let userId = req.user.id;
     let userName = req.user.name || req.user.shopName || 'User';
     
-    // If user is a customer, check their status
     if (req.user.role === 'customer') {
       const customer = await Customer.findById(req.user.id);
-      if (!customer) {
-        return res.status(401).json({ message: 'Customer account not found.' });
-      }
-      if (!customer.isActive || customer.status !== 'approved') {
-        return res.status(403).json({ message: 'Your account must be approved before placing orders.' });
-      }
-      if (customer.isFlagged) {
-        return res.status(403).json({ message: 'Your account has been flagged.' });
-      }
+      if (!customer) return res.status(401).json({ message: 'Customer account not found.' });
+      if (!customer.isActive || customer.status !== 'approved') return res.status(403).json({ message: 'Your account must be approved before placing orders.' });
+      if (customer.isFlagged) return res.status(403).json({ message: 'Your account has been flagged.' });
       userName = customer.name;
     } else if (req.user.role === 'admin') {
       userModel = 'Admin';
@@ -252,12 +243,10 @@ export const placeOrder = async (req, res) => {
       if (sa) userName = sa.shopName || sa.name;
     }
 
-    // Prevent buying/selling from own shop
     if (req.user.id === adminId) {
       return res.status(400).json({ message: 'You cannot buy from or sell to your own shop.' });
     }
 
-    // Resolve shop
     let shopDoc = null;
     let shopType = 'admin';
     shopDoc = await Admin.findOne({ _id: adminId, isActive: true });
@@ -267,58 +256,99 @@ export const placeOrder = async (req, res) => {
     }
     if (!shopDoc) return res.status(404).json({ message: 'Shop not found or inactive.' });
 
-    // Get live market prices
     const livePrices = await fetchAllPrices();
+    const shopName = shopDoc.shopName || 'Shop';
+    const isTrusted = req.user.role === 'customer' ? (await Customer.findById(req.user.id))?.isTrusted || false : false;
+    const orderStatus = isTrusted ? 'approved' : 'pending';
+
+    // ── CURRENCY ORDER ──────────────────────────────────
+    if (metalType === 'currency') {
+      const currencyCode = unit;
+      const currencyData = livePrices.currencies?.[currencyCode];
+      if (!currencyData) return res.status(400).json({ message: `Currency ${currencyCode} not available.` });
+
+      const currencyDoc = await Currency.findOne({ currency: currencyCode });
+      const saSellDiff = currencyDoc?.difference ?? 0;
+      const saBuyDiff = currencyDoc?.buy_difference ?? 0;
+      const shopSellDiff = shopDoc.currencyDiff?.[currencyCode] ?? 0;
+      const shopBuyDiff = shopDoc.currencyBuyDiff?.[currencyCode] ?? 0;
+
+      const liveRate = currencyData.rate;
+      const finalRate = orderType === 'buy'
+        ? liveRate + saSellDiff + shopSellDiff
+        : liveRate + saBuyDiff + shopBuyDiff;
+      
+      const totalAmount = Math.round(Number(quantity) * finalRate * 100) / 100;
+
+      const order = await Order.create({
+        customerId: req.user.id,
+        adminId,
+        orderType,
+        metalType: 'currency',
+        carat: '24k',
+        quantity: Number(quantity),
+        unit: currencyCode,
+        quantityInTola: 0,
+        quantityInGram: 0,
+        marketPriceUSD: livePrices.gold.priceUSD,
+        dollarRatePKR: liveRate,
+        basePricePerTolaPKR: liveRate,
+        adminDiffPKR: finalRate - liveRate,
+        finalPricePerTolaPKR: finalRate,
+        totalAmount,
+        paymentMethod: paymentMethod || 'cash',
+        notes: notes || null,
+        status: orderStatus,
+        ...(orderStatus === 'approved' && { approvedBy: adminId, approvedAt: new Date() }),
+      });
+
+      const notifTarget = shopType === 'admin' ? 'Admin' : 'SuperAdmin';
+      await Notification.create({
+        userId: adminId, userModel: notifTarget,
+        title: 'New Currency Order',
+        message: `${userName} wants to ${orderType} ${quantity} ${currencyCode}. Total: PKR ${totalAmount.toLocaleString()}`,
+        type: 'order', data: { orderId: order._id, customerId: req.user.id, totalAmount },
+      });
+      await Notification.create({
+        userId: req.user.id, userModel: userModel,
+        title: 'Request Sent!',
+        message: `Your ${orderType} request for ${quantity} ${currencyCode} sent to ${shopName}.`,
+        type: 'order', data: { orderId: order._id, totalAmount },
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: `Your ${orderType} request has been sent to ${shopName}.`,
+        order: { id: order._id, orderType, metalType: 'currency', carat: '24k', quantity, unit: currencyCode, totalAmount, status: order.status, shopName, createdAt: order.createdAt },
+      });
+    }
+
+    // ── GOLD / SILVER ORDER ────────────────────────────
     const basePKR_24k = livePrices.gold.pricePerTolaPKR;
     const base2385 = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
 
-    // Determine price based on order type
     let basePricePerTola, adminDiff;
-    
     if (metalType === 'gold') {
       if (carat === '24k') {
         basePricePerTola = basePKR_24k;
-        // IMPORTANT: If user is BUYING from shop, use shop's SELL price (diff_24k)
-        // If user is SELLING to shop, use shop's BUY price (buy_diff_24k)
-        adminDiff = orderType === 'buy' 
-          ? (shopDoc.diff_24k ?? 0)      // Shop's sell price (user buys from shop)
-          : (shopDoc.buy_diff_24k ?? 0); // Shop's buy price (user sells to shop)
+        adminDiff = orderType === 'buy' ? (shopDoc.diff_24k ?? 0) : (shopDoc.buy_diff_24k ?? 0);
       } else {
         basePricePerTola = base2385;
-        adminDiff = orderType === 'buy'
-          ? (shopDoc.diff_2385k ?? 0)
-          : (shopDoc.buy_diff_2385k ?? 0);
+        adminDiff = orderType === 'buy' ? (shopDoc.diff_2385k ?? 0) : (shopDoc.buy_diff_2385k ?? 0);
       }
     } else {
       basePricePerTola = livePrices.silver.pricePerTolaPKR;
-      adminDiff = orderType === 'buy'
-        ? (shopDoc.diff_silver ?? 0)
-        : (shopDoc.buy_diff_silver ?? 0);
+      adminDiff = orderType === 'buy' ? (shopDoc.diff_silver ?? 0) : (shopDoc.buy_diff_silver ?? 0);
     }
 
     const finalPricePerTola = applyPriceDifference(basePricePerTola, adminDiff);
     const { tola, gram } = convertQuantity(Number(quantity), unit);
     const totalAmount = calculateTotalPrice(Number(quantity), unit, finalPricePerTola);
 
-    // Check if user is a trusted customer for auto-approval
-    let isTrusted = false;
-    if (req.user.role === 'customer') {
-      const customer = await Customer.findById(req.user.id);
-      isTrusted = customer?.isTrusted || false;
-    }
-
-    const orderStatus = isTrusted ? 'approved' : 'pending';
-
     const order = await Order.create({
-      customerId: req.user.id,
-      adminId,
-      orderType,
-      metalType,
-      carat,
-      quantity: Number(quantity),
-      unit,
-      quantityInTola: tola,
-      quantityInGram: gram,
+      customerId: req.user.id, adminId, orderType, metalType, carat,
+      quantity: Number(quantity), unit,
+      quantityInTola: tola, quantityInGram: gram,
       marketPriceUSD: livePrices.gold.priceUSD,
       dollarRatePKR: livePrices.currencies.USD.rate,
       basePricePerTolaPKR: basePricePerTola,
@@ -331,44 +361,24 @@ export const placeOrder = async (req, res) => {
       ...(orderStatus === 'approved' && { approvedBy: adminId, approvedAt: new Date() }),
     });
 
-    // Notify shop
     const notifTarget = shopType === 'admin' ? 'Admin' : 'SuperAdmin';
-    const shopName = shopDoc.shopName || 'Shop';
-    
     await Notification.create({
-      userId: adminId,
-      userModel: notifTarget,
+      userId: adminId, userModel: notifTarget,
       title: 'New Order Request',
       message: `${userName} wants to ${orderType} ${quantity} ${unit} of ${metalType} (${carat}). Total: PKR ${totalAmount.toLocaleString()}`,
-      type: 'order',
-      data: { orderId: order._id, customerId: req.user.id, totalAmount },
+      type: 'order', data: { orderId: order._id, customerId: req.user.id, totalAmount },
     });
-
-    // Notify the requester
     await Notification.create({
-      userId: req.user.id,
-      userModel: userModel,
+      userId: req.user.id, userModel: userModel,
       title: 'Request Sent!',
-      message: `Your ${orderType} request for ${quantity} ${unit} of ${metalType} has been sent to ${shopName}. Waiting for approval.`,
-      type: 'order',
-      data: { orderId: order._id, totalAmount },
+      message: `Your ${orderType} request for ${quantity} ${unit} of ${metalType} sent to ${shopName}.`,
+      type: 'order', data: { orderId: order._id, totalAmount },
     });
 
     res.status(201).json({
       success: true,
-      message: `Your ${orderType} request has been sent to ${shopName}. They will review and respond shortly.`,
-      order: {
-        id: order._id,
-        orderType, metalType, carat,
-        quantity, unit,
-        quantityInTola: tola,
-        quantityInGram: gram,
-        pricePerTola: finalPricePerTola,
-        totalAmount,
-        status: order.status,
-        shopName: shopName,
-        createdAt: order.createdAt,
-      },
+      message: `Your ${orderType} request has been sent to ${shopName}.`,
+      order: { id: order._id, orderType, metalType, carat, quantity, unit, quantityInTola: tola, quantityInGram: gram, pricePerTola: finalPricePerTola, totalAmount, status: order.status, shopName, createdAt: order.createdAt },
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });

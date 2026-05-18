@@ -35,15 +35,11 @@ async function latestSilverDiffs() {
 // ── DASHBOARD ──────────────────────────────────────────────────────────────────
 export const getDashboard = async (req, res) => {
   try {
-    const [livePrices, sa, currencies, admins] = await Promise.all([
+   const [livePrices, sa, admins] = await Promise.all([
       fetchAllPrices(),
       SuperAdmin.findById(req.user.id),
-      Currency.find(),
       Admin.find().select('-password'),
     ]);
-
-    const currencyMap = {};
-    currencies.forEach((c) => { currencyMap[c.currency] = c; });
 
     const basePKR_gold   = livePrices.gold.pricePerTolaPKR;
     const base2385       = livePrices.gold.price2385PerTolaPKR
@@ -81,13 +77,13 @@ export const getDashboard = async (req, res) => {
           myBuyPrice:          applyPriceDifference(basePKR_silver, silverBuyDiff),
           buy_diff_silver:     silverBuyDiff,
         },
-        currencies: {
+      currencies: {
           live: livePrices.currencies,
           adjusted: Object.fromEntries(
             Object.entries(livePrices.currencies).map(([code, data]) => {
-              const dbCurr  = currencyMap[code];
-              const sellDiff = dbCurr?.difference     ?? 0;
-              const buyDiff  = dbCurr?.buy_difference ?? 0;
+              // Read diffs from SuperAdmin's own document, not Currency collection
+              const sellDiff = sa.currencyDiff?.[code]    ?? 0;
+              const buyDiff  = sa.currencyBuyDiff?.[code] ?? 0;
               return [code, {
                 ...data,
                 difference:     sellDiff,
@@ -296,16 +292,22 @@ export const updateSilverPriceDifference = async (req, res) => {
 // ── ALL PRICES ─────────────────────────────────────────────────────────────────
 export const getAllPrices = async (req, res) => {
   try {
-    const [livePrices, latestGold, currencies] = await Promise.all([
+    const [livePrices, latestGold, sa] = await Promise.all([
       fetchAllPrices(),
       Price.findOne({ type: 'gold' }).sort({ createdAt: -1 }).populate('lastUpdatedBy', 'name email'),
-      Currency.find(),
+      SuperAdmin.findById(req.user.id).select('currencyDiff currencyBuyDiff'),
     ]);
 
-    const currencyMap = {};
-    currencies.forEach((c) => { currencyMap[c.currency] = c; });
-
     const latestSilver = await Price.findOne({ type: 'silver' }).sort({ createdAt: -1 });
+
+    // Build currency diffs from SA's own document instead of Currency collection
+    const currencyDiffs = {};
+    ['USD', 'SAR', 'AED', 'EUR', 'GBP'].forEach((code) => {
+      currencyDiffs[code] = {
+        difference:     sa?.currencyDiff?.[code]    ?? 0,
+        buy_difference: sa?.currencyBuyDiff?.[code] ?? 0,
+      };
+    });
 
     res.status(200).json({
       success: true,
@@ -313,7 +315,7 @@ export const getAllPrices = async (req, res) => {
       adjusted: {
         gold:       latestGold   ?? null,
         silver:     latestSilver ?? null,
-        currencies: currencyMap,
+        currencies: currencyDiffs,
       },
     });
   } catch (error) {
@@ -335,7 +337,7 @@ export const updateCurrency = async (req, res) => {
     if (!validCurrencies.includes(currency)) {
       return res.status(400).json({ message: `Invalid currency. Use: ${validCurrencies.join(', ')}` });
     }
-    if (difference     !== undefined && isNaN(Number(difference)))     {
+    if (difference     !== undefined && isNaN(Number(difference))) {
       return res.status(400).json({ message: 'difference must be a number.' });
     }
     if (buy_difference !== undefined && isNaN(Number(buy_difference))) {
@@ -345,6 +347,18 @@ export const updateCurrency = async (req, res) => {
       return res.status(400).json({ message: 'Provide difference or buy_difference.' });
     }
 
+    // ── Save diff on the SuperAdmin's own document (not Currency collection) ──
+    const sa = await SuperAdmin.findById(req.user.id);
+    if (!sa) return res.status(404).json({ message: 'Super admin not found.' });
+
+    if (difference     !== undefined) sa.currencyDiff[currency]    = Number(difference);
+    if (buy_difference !== undefined) sa.currencyBuyDiff[currency] = Number(buy_difference);
+
+    sa.markModified('currencyDiff');
+    sa.markModified('currencyBuyDiff');
+    await sa.save();
+
+    // ── Fetch live rate just to return useful info in the response ────────────
     let liveRate;
     if (currency === 'USD') {
       liveRate = await fetchDollarRatePKR();
@@ -357,30 +371,10 @@ export const updateCurrency = async (req, res) => {
       liveRate = currency === 'EUR' ? await fetchEurRatePKR() : await fetchGBPRatePKR();
     }
 
-    const currencyNames   = { USD: 'US Dollar', SAR: 'Saudi Riyal', AED: 'UAE Dirham', EUR: 'Euro', GBP: 'British Pound' };
-    const currencySymbols = { USD: '$', SAR: '﷼', AED: 'د.إ', EUR: '€', GBP: '£' };
-
-    const existing = await Currency.findOne({ currency });
-    const sellDiff = difference     !== undefined ? Number(difference)     : (existing?.difference     ?? 0);
-    const buyDiff  = buy_difference !== undefined ? Number(buy_difference) : (existing?.buy_difference ?? 0);
-
+    const sellDiff     = sa.currencyDiff[currency]    ?? 0;
+    const buyDiff      = sa.currencyBuyDiff[currency] ?? 0;
     const adjustedRate = round2(liveRate + sellDiff);
     const buyRate      = round2(liveRate + buyDiff);
-
-    await Currency.findOneAndUpdate(
-      { currency },
-      {
-        name:           currencyNames[currency],
-        symbol:         currencySymbols[currency],
-        liveRatePKR:    liveRate,
-        difference:     sellDiff,
-        buy_difference: buyDiff,
-        adjustedRate,
-        buyRate,
-        lastUpdatedBy:  req.user.id,
-      },
-      { upsert: true, new: true }
-    );
 
     res.status(200).json({
       success: true,
@@ -507,7 +501,8 @@ export const getMyOrders = async (req, res) => {
     const skip = (Number(page) - 1) * Number(limit);
     const [orders, total] = await Promise.all([
       Order.find(query)
-        .populate('customerId', 'name email phoneNumber whatsappNumber isTrusted isFlagged')
+        .populate('customerId', 'name email phoneNumber whatsappNumber isTrusted isFlagged')  // ← FIXED: 'customerId' not 'customer'
+        .populate('adminId', 'shopName phoneNumber')  // This is fine
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(Number(limit)),
@@ -518,7 +513,7 @@ export const getMyOrders = async (req, res) => {
       success: true, total,
       page:  Number(page),
       pages: Math.ceil(total / Number(limit)),
-      orders,
+      orders,  // Now orders will have populated customerId with name/email
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });

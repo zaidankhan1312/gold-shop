@@ -46,10 +46,10 @@ export const validatePriceDifference = [
 export const validateOrder = [
   body('adminId').isMongoId().withMessage('Valid shop ID is required'),
   body('orderType').isIn(['buy', 'sell']).withMessage('Order type must be buy or sell'),
-  body('metalType').isIn(['gold', 'silver']).withMessage('Metal type must be gold or silver'),
+  body('metalType').isIn(['gold', 'silver', 'currency']).withMessage('Metal type must be gold, silver, or currency'),
   body('carat').isIn(['24k', '23.85k']).withMessage('Carat must be 24k or 23.85k'),
   body('quantity').isFloat({ min: 0.001 }).withMessage('Quantity must be a positive number'),
-  body('unit').isIn(['tola', 'gram']).withMessage('Unit must be tola or gram'),
+  body('unit').isIn(['tola', 'gram', 'USD', 'SAR', 'AED', 'EUR', 'GBP']).withMessage('Unit must be tola, gram, or a currency code'),
   body('paymentMethod').optional().isIn(['cash', 'bank', 'online']).withMessage('Invalid payment method'),
   handleValidationErrors,
 ];

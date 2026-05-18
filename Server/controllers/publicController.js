@@ -16,16 +16,29 @@ const buildCurrencyMap = (currencies) => {
   return map;
 };
 
-const buildCurrencyResponse = (liveCurrencies, currencyMap) =>
+const buildCurrencyResponse = (liveCurrencies, currencyMap, shopDoc = null) =>
   Object.fromEntries(
     Object.entries(liveCurrencies).map(([code, data]) => {
       const dbC = currencyMap[code];
+
+      let sellRate, buyRate;
+
+      if (!shopDoc) {
+        // Global market prices ticker — use Currency collection (no specific shop)
+        sellRate = data.rate + (dbC?.difference     ?? 0);
+        buyRate  = data.rate + (dbC?.buy_difference ?? 0);
+      } else {
+        // Any shop (SuperAdmin or Admin) — use only that shop's own currencyDiff fields
+        sellRate = data.rate + (shopDoc.currencyDiff?.[code]    ?? 0);
+        buyRate  = data.rate + (shopDoc.currencyBuyDiff?.[code] ?? 0);
+      }
+
       return [code, {
-        rate:     data.rate,
-        sellRate: data.rate + (dbC?.difference     ?? 0),
-        buyRate:  data.rate + (dbC?.buy_difference ?? 0),
-        name:     data.name,
-        symbol:   data.symbol,
+        rate: data.rate,
+        sellRate,
+        buyRate,
+        name:   data.name,
+        symbol: data.symbol,
       }];
     })
   );
@@ -45,11 +58,11 @@ export const getHomePage = async (req, res) => {
   try {
     const [admins, superAdmins, livePrices, currencies, pictures] = await Promise.all([
       Admin.find({ isActive: true }).select(
-        'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
-      ),
-      SuperAdmin.find({ isActive: true }).select(
-        'shopName phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver profilePicture'
-      ),
+  'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver currencyDiff currencyBuyDiff'
+),
+    SuperAdmin.find({ isActive: true }).select(
+  'shopName phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver profilePicture currencyDiff currencyBuyDiff'
+),
       fetchAllPrices(),
       Currency.find(),
       Picture.find({ showOnHomePage: true, isActive: true })
@@ -72,6 +85,7 @@ export const getHomePage = async (req, res) => {
       city:           a.city,
       shopType:       'admin',
       prices:         buildShopPrices(basePKR_24k, base2385, baseSilver, a),
+     currencies:     buildCurrencyResponse(livePrices.currencies, currencyMap, a),
       whatsappLink:   generateWhatsAppLink(
         a.whatsappNumber || a.phoneNumber || '',
         `Hello ${a.shopName}, I would like to inquire about gold prices.`
@@ -88,6 +102,7 @@ export const getHomePage = async (req, res) => {
       city:           sa.city,
       shopType:       'super_admin',
       prices:         buildShopPrices(basePKR_24k, base2385, baseSilver, sa),
+    currencies:     buildCurrencyResponse(livePrices.currencies, currencyMap, sa),
       whatsappLink:   generateWhatsAppLink(
         sa.whatsappNumber || sa.phoneNumber || '',
         `Hello ${sa.shopName || 'GoldChain HQ'}, I would like to inquire about gold prices.`
@@ -155,13 +170,13 @@ export const getShopDetail = async (req, res) => {
     let shopDoc  = null;
     let shopType = 'admin';
 
-    shopDoc = await Admin.findOne({ _id: id, isActive: true }).select(
-      'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
+   shopDoc = await Admin.findOne({ _id: id, isActive: true }).select(
+      'shopName shopLogo phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver currencyDiff currencyBuyDiff'
     );
 
     if (!shopDoc) {
       shopDoc = await SuperAdmin.findOne({ _id: id, isActive: true }).select(
-        'shopName profilePicture phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
+        'shopName profilePicture phoneNumber whatsappNumber address city diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver currencyDiff currencyBuyDiff'
       );
       shopType = shopDoc ? 'super_admin' : null;
     }
@@ -197,7 +212,7 @@ export const getShopDetail = async (req, res) => {
         city:           shopDoc.city,
         shopType,
         prices:         buildShopPrices(basePKR_24k, base2385, baseSilver, shopDoc),
-        currencies:     buildCurrencyResponse(livePrices.currencies, currencyMap),
+        currencies:     buildCurrencyResponse(livePrices.currencies, currencyMap, shopDoc),
         whatsappLink:   generateWhatsAppLink(
           shopDoc.whatsappNumber || shopDoc.phoneNumber || '',
           `Hello ${shopDoc.shopName || 'GoldChain HQ'}, I would like to inquire about gold prices.`

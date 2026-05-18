@@ -101,7 +101,7 @@ const Navbar = () => {
                 backgroundClip: 'text',
               }}
             >
-              GOLDCHAIN
+              GOLDKING
             </span>
           </Link>
 

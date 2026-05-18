@@ -93,7 +93,7 @@ const HeroSection = ({ marketPrices, lastUpdated }) => {
               backgroundClip: 'text',
             }}
           >
-            GOLDCHAIN
+            GOLDKING
           </h1>
           <p className="text-[#8b7340] text-lg sm:text-xl tracking-[0.4em] uppercase font-light mb-8">
             Pakistan's Live Gold Exchange

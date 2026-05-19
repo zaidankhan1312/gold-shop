@@ -30,8 +30,6 @@ export const register = async (req, res) => {
       whatsappNumber: whatsappNumber || phoneNumber,
       address: address || null,
       city:    city    || null,
-      isActive: true,
-      status:   'approved',
     });
 
     try {
@@ -63,7 +61,7 @@ export const register = async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Registration successful! You can now log in.',
-      customer: { id: customer._id, name: customer.name, email: customer.email, status: customer.status },
+      customer: { id: customer._id, name: customer.name, email: customer.email },
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -76,7 +74,6 @@ export const getAllShops = async (req, res) => {
     const [admins, superAdmins, livePrices, currencies] = await Promise.all([
       Admin.find({ isActive: true }).select('-password -diff_silver -currencyDiff -createdBy'),
       SuperAdmin.find({ isActive: true }).select(
-        // ↓ FIX: added diff_silver, buy_diff_24k, buy_diff_2385k, buy_diff_silver
         'shopName phoneNumber whatsappNumber address city profilePicture diff_24k diff_2385k diff_silver buy_diff_24k buy_diff_2385k buy_diff_silver'
       ),
       fetchAllPrices(),
@@ -90,7 +87,6 @@ export const getAllShops = async (req, res) => {
     const base2385    = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
     const baseSilver  = livePrices.silver.pricePerTolaPKR;
  
-    // Regular admin shops
     const adminShops = admins.map((a) => ({
       id:             a._id,
       shopName:       a.shopName,
@@ -114,7 +110,6 @@ export const getAllShops = async (req, res) => {
       ),
     }));
  
-    // Super admin shops — FIX: now includes silver sell/buy prices
     const saShops = superAdmins.map((sa) => ({
       id:             sa._id,
       shopName:       sa.shopName || 'GoldChain HQ',
@@ -129,8 +124,8 @@ export const getAllShops = async (req, res) => {
         sell_2385k:  applyPriceDifference(base2385,    sa.diff_2385k      ?? 0),
         buy_24k:     applyPriceDifference(basePKR_24k, sa.buy_diff_24k    ?? 0),
         buy_2385k:   applyPriceDifference(base2385,    sa.buy_diff_2385k  ?? 0),
-        sell_silver: applyPriceDifference(baseSilver,  sa.diff_silver     ?? 0), // ← FIX
-        buy_silver:  applyPriceDifference(baseSilver,  sa.buy_diff_silver ?? 0), // ← FIX
+        sell_silver: applyPriceDifference(baseSilver,  sa.diff_silver     ?? 0),
+        buy_silver:  applyPriceDifference(baseSilver,  sa.buy_diff_silver ?? 0),
       },
       whatsappLink: generateWhatsAppLink(
         sa.whatsappNumber || sa.phoneNumber || '',
@@ -168,7 +163,6 @@ export const getShopById = async (req, res) => {
   try {
     const shopId = req.params.id;
 
-    // Try Admin first, then SuperAdmin
     let shopDoc  = null;
     let shopType = 'admin';
 
@@ -230,7 +224,6 @@ export const placeOrder = async (req, res) => {
     if (req.user.role === 'customer') {
       const customer = await Customer.findById(req.user.id);
       if (!customer) return res.status(401).json({ message: 'Customer account not found.' });
-      if (!customer.isActive || customer.status !== 'approved') return res.status(403).json({ message: 'Your account must be approved before placing orders.' });
       if (customer.isFlagged) return res.status(403).json({ message: 'Your account has been flagged.' });
       userName = customer.name;
     } else if (req.user.role === 'admin') {
@@ -258,8 +251,7 @@ export const placeOrder = async (req, res) => {
 
     const livePrices = await fetchAllPrices();
     const shopName = shopDoc.shopName || 'Shop';
-    const isTrusted = req.user.role === 'customer' ? (await Customer.findById(req.user.id))?.isTrusted || false : false;
-    const orderStatus = isTrusted ? 'approved' : 'pending';
+    const orderStatus = 'pending';
 
     // ── CURRENCY ORDER ──────────────────────────────────
     if (metalType === 'currency') {
@@ -422,7 +414,6 @@ export const getOrderById = async (req, res) => {
 
     let receipt = null;
     if (order.status === 'completed') {
-      // Shop may be Admin or SuperAdmin
       let shopDoc = await Admin.findById(order.adminId);
       if (!shopDoc) shopDoc = await SuperAdmin.findById(order.adminId);
       const customer = await Customer.findById(req.user.id);

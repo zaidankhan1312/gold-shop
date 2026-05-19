@@ -44,14 +44,6 @@ const AVATAR_COLORS = [
 const avatarColor = (name) =>
   AVATAR_COLORS[(name?.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
 
-// ─── Status configs ────────────────────────────────────────────────────────────
-
-const STATUS_CFG = {
-  approved: { label: "Approved", bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", dot: "bg-emerald-400" },
-  pending:  { label: "Pending",  bg: "bg-yellow-50",  text: "text-yellow-700",  border: "border-yellow-200",  dot: "bg-yellow-400" },
-  rejected: { label: "Rejected", bg: "bg-red-50",     text: "text-red-600",     border: "border-red-200",     dot: "bg-red-400" },
-};
-
 // ─── Icons ─────────────────────────────────────────────────────────────────────
 
 const Ico = ({ d, className = "w-4 h-4" }) => (
@@ -102,15 +94,69 @@ function Toast({ msg, type, onClose }) {
   );
 }
 
-// ─── Status badge ──────────────────────────────────────────────────────────────
+// ─── Delete Confirm Modal ─────────────────────────────────────────────────────
 
-function StatusBadge({ status }) {
-  const cfg = STATUS_CFG[status] ?? { label: status, bg: "bg-gray-50", text: "text-gray-600", border: "border-gray-200", dot: "bg-gray-400" };
+function DeleteModal({ open, onClose, onConfirm, customer, loading }) {
+  if (!open) return null;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+        <div className="text-center">
+          <div className="w-12 h-12 rounded-2xl bg-red-50 flex items-center justify-center mx-auto mb-3">
+            <Ico d={ICONS.trash} className="w-6 h-6 text-red-500" />
+          </div>
+          <p className="font-bold text-gray-900 text-lg">Delete Customer?</p>
+          <p className="text-sm text-gray-500 mt-1">
+            Are you sure you want to delete {customer?.name}? This cannot be undone.
+          </p>
+        </div>
+        <div className="flex gap-3">
+          <button onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600 hover:bg-gray-50">
+            Cancel
+          </button>
+          <button onClick={onConfirm} disabled={loading}
+            className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-500 hover:bg-red-600 disabled:opacity-60">
+            {loading ? 'Deleting...' : 'Delete'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Flag Modal ───────────────────────────────────────────────────────────────
+
+function FlagModal({ open, onClose, onConfirm, loading }) {
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState('');
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+        <div className="text-center">
+          <p className="font-bold text-gray-900 text-lg">Flag as Scam</p>
+          <p className="text-sm text-gray-500 mt-1">This customer will be flagged only for your shop.</p>
+        </div>
+        <textarea value={reason} onChange={(e) => { setReason(e.target.value); setErr(''); }}
+          placeholder="Reason (e.g., suspicious activity, payment issues)..." rows={3}
+          className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-red-400 focus:outline-none resize-none" />
+        {err && <p className="text-xs text-red-500">{err}</p>}
+        <div className="flex gap-3">
+          <button onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600">Cancel</button>
+          <button
+            onClick={() => {
+              if (!reason.trim()) { setErr('Please provide a reason'); return; }
+              onConfirm(reason);
+            }}
+            disabled={loading}
+            className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-500 hover:bg-red-600 disabled:opacity-60">
+            {loading ? 'Processing...' : 'Flag Customer'}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -133,27 +179,14 @@ function OrderPill({ count, type }) {
 
 // ─── Customer detail drawer ────────────────────────────────────────────────────
 
-function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
-  const [updating, setUpdating] = useState(false);
-  const [localCustomer, setLocalCustomer] = useState(customer);
+function CustomerDrawer({ customer, open, onClose, onTrust, onFlag, onDelete, processing, deleting }) {
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  useEffect(() => { setLocalCustomer(customer); }, [customer]);
+  useEffect(() => {
+    if (!open) setShowDeleteModal(false);
+  }, [open]);
 
-  if (!open || !localCustomer) return null;
-
-  const handleStatusChange = async (newStatus) => {
-    setUpdating(newStatus);
-    try {
-      const res = await saAPI.updateCustomerStatus(localCustomer._id, { status: newStatus });
-      const updated = res.data?.customer || { ...localCustomer, status: newStatus };
-      setLocalCustomer(updated);
-      onStatusChanged(updated);
-    } catch (err) {
-      onStatusChanged(null, err.response?.data?.message || "Failed to update status.");
-    } finally {
-      setUpdating(false);
-    }
-  };
+  if (!open || !customer) return null;
 
   const Row = ({ icon, label, value, accent }) =>
     value != null && value !== "" ? (
@@ -177,135 +210,143 @@ function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
     </div>
   );
 
-  const STATUS_BTN = {
-    approved: { bg: "bg-emerald-50 hover:bg-emerald-100", text: "text-emerald-700", border: "border-emerald-200" },
-    pending:  { bg: "bg-yellow-50 hover:bg-yellow-100",   text: "text-yellow-700",  border: "border-yellow-200" },
-    rejected: { bg: "bg-red-50 hover:bg-red-100",         text: "text-red-600",     border: "border-red-200" },
-  };
-
-  const availableStatuses = ["pending", "approved", "rejected"].filter(s => s !== localCustomer.status);
-
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-end">
-      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white h-full w-full max-w-md shadow-2xl flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between shrink-0">
-          <p className="font-black text-gray-900">Customer Details</p>
-          <button onClick={onClose} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center text-gray-400 transition">
-            <Ico d={ICONS.close} className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          {/* Avatar + name */}
-          <div className="flex items-center gap-4">
-            <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${avatarColor(localCustomer.name)} flex items-center justify-center shrink-0`}>
-              <span className="text-white font-black text-xl">{initials(localCustomer.name)}</span>
-            </div>
-            <div className="min-w-0">
-              <p className="text-xl font-black text-gray-900 truncate">{localCustomer.name}</p>
-              <p className="text-sm text-gray-500 truncate">{localCustomer.email}</p>
-              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                <StatusBadge status={localCustomer.status} />
-                {localCustomer.isTrusted && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
-                    <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
-                  </span>
-                )}
-                {localCustomer.isFlagged && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
-                    <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
-                  </span>
-                )}
-              </div>
+    <>
+      <div className="fixed inset-0 z-40 flex items-center justify-end">
+        <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+        <div className="relative bg-white h-full w-full max-w-md shadow-2xl flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between shrink-0">
+            <p className="font-black text-gray-900">Customer Details</p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowDeleteModal(true)}
+                disabled={deleting}
+                title="Delete customer"
+                className="w-8 h-8 rounded-xl hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-gray-400 transition"
+              >
+                <Ico d={ICONS.trash} className="w-4 h-4" />
+              </button>
+              <button onClick={onClose} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center text-gray-400 transition">
+                <Ico d={ICONS.close} className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          {/* My Shop Activity — highlighted section */}
-          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-600 mb-3">My Shop Activity</p>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="text-center">
-                <p className="text-2xl font-black text-gray-900">{localCustomer.totalOrders ?? 0}</p>
-                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Total</p>
+          {/* Body */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-5">
+            {/* Avatar + name */}
+            <div className="flex items-center gap-4">
+              <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+                <span className="text-white font-black text-xl">{initials(customer.name)}</span>
               </div>
-              <div className="text-center border-x border-amber-200">
-                <p className="text-2xl font-black text-blue-700">{localCustomer.buyOrders ?? 0}</p>
-                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Bought</p>
-              </div>
-              <div className="text-center">
-                <p className="text-2xl font-black text-amber-700">{localCustomer.sellOrders ?? 0}</p>
-                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Sold</p>
+              <div className="min-w-0">
+                <p className="text-xl font-black text-gray-900 truncate">{customer.name}</p>
+                <p className="text-sm text-gray-500 truncate">{customer.email}</p>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  {customer.isTrusted && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                      <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
+                    </span>
+                  )}
+                  {customer.isFlagged && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
+                      <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
-            {localCustomer.totalSpent > 0 && (
-              <div className="mt-3 pt-3 border-t border-amber-200 text-center">
-                <p className="text-sm font-black text-amber-700">PKR {fmt(localCustomer.totalSpent)}</p>
-                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Total Volume</p>
-              </div>
-            )}
-            {localCustomer.lastOrder && (
-              <div className="mt-2 text-center">
-                <p className="text-[10px] text-gray-400">Last order: {fmtDate(localCustomer.lastOrder)}</p>
-              </div>
-            )}
-          </div>
 
-          {/* Status Change */}
-          <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-3">Change Status</p>
-            <div className="flex flex-wrap gap-2">
-              {availableStatuses.map((s) => {
-                const cfg = STATUS_BTN[s];
-                return (
+            {/* My Shop Activity — highlighted section */}
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-600 mb-3">My Shop Activity</p>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="text-center">
+                  <p className="text-2xl font-black text-gray-900">{customer.totalOrders ?? 0}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Total</p>
+                </div>
+                <div className="text-center border-x border-amber-200">
+                  <p className="text-2xl font-black text-blue-700">{customer.buyOrders ?? 0}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Bought</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-black text-amber-700">{customer.sellOrders ?? 0}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Sold</p>
+                </div>
+              </div>
+              {customer.totalSpent > 0 && (
+                <div className="mt-3 pt-3 border-t border-amber-200 text-center">
+                  <p className="text-sm font-black text-amber-700">PKR {fmt(customer.totalSpent)}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Total Volume</p>
+                </div>
+              )}
+              {customer.lastOrder && (
+                <div className="mt-2 text-center">
+                  <p className="text-[10px] text-gray-400">Last order: {fmtDate(customer.lastOrder)}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Actions */}
+            {!customer.isTrusted && !customer.isFlagged && (
+              <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-3">Actions</p>
+                <div className="flex gap-2 flex-wrap">
                   <button
-                    key={s}
-                    onClick={() => handleStatusChange(s)}
-                    disabled={!!updating}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-black border transition disabled:opacity-50 ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                    onClick={() => onTrust(customer)}
+                    disabled={processing}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-black border bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 disabled:opacity-50 transition flex items-center justify-center gap-1.5"
                   >
-                    {updating === s ? (
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                        Updating…
-                      </span>
-                    ) : (
-                      `→ ${s.charAt(0).toUpperCase() + s.slice(1)}`
-                    )}
+                    <Ico d={ICONS.shield} className="w-3.5 h-3.5" /> Mark Trusted
                   </button>
-                );
-              })}
-            </div>
+                  <button
+                    onClick={() => onFlag(customer)}
+                    disabled={processing}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-black border bg-red-50 hover:bg-red-100 text-red-700 border-red-200 disabled:opacity-50 transition flex items-center justify-center gap-1.5"
+                  >
+                    <Ico d={ICONS.flag} className="w-3.5 h-3.5" /> Flag Scam
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Flag reason */}
+            {customer.isFlagged && customer.flagReason && (
+              <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                <p className="text-xs font-black text-red-700 mb-0.5">Flag Reason</p>
+                <p className="text-sm text-red-600">{customer.flagReason}</p>
+              </div>
+            )}
+
+            <Section title="Contact">
+              <Row icon={ICONS.mail}  label="Email"    value={customer.email} />
+              <Row icon={ICONS.phone} label="Phone"    value={customer.phoneNumber} />
+              <Row icon={ICONS.phone} label="WhatsApp" value={customer.whatsappNumber} />
+              <Row icon={ICONS.city}  label="City"     value={customer.city} />
+              <Row icon={ICONS.city}  label="Address"  value={customer.address} />
+            </Section>
+
+            <Section title="Account">
+              <Row label="Trusted" value={customer.isTrusted ? "Yes — orders auto-approved" : "No"} accent={customer.isTrusted ? "text-blue-600" : "text-gray-500"} />
+              <Row label="Flagged" value={customer.isFlagged ? "Yes" : "No"} accent={customer.isFlagged ? "text-red-600" : "text-gray-500"} />
+              <Row icon={ICONS.calendar} label="Registered" value={fmtDateTime(customer.createdAt)} />
+            </Section>
           </div>
-
-          {/* Flag reason */}
-          {localCustomer.isFlagged && localCustomer.flagReason && (
-            <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-              <p className="text-xs font-black text-red-700 mb-0.5">Flag Reason</p>
-              <p className="text-sm text-red-600">{localCustomer.flagReason}</p>
-            </div>
-          )}
-
-          <Section title="Contact">
-            <Row icon={ICONS.mail}  label="Email"    value={localCustomer.email} />
-            <Row icon={ICONS.phone} label="Phone"    value={localCustomer.phoneNumber} />
-            <Row icon={ICONS.phone} label="WhatsApp" value={localCustomer.whatsappNumber} />
-            <Row icon={ICONS.city}  label="City"     value={localCustomer.city} />
-            <Row icon={ICONS.city}  label="Address"  value={localCustomer.address} />
-          </Section>
-
-          <Section title="Account">
-            <Row label="Status"  value={localCustomer.status?.toUpperCase()} accent={localCustomer.status === "approved" ? "text-emerald-600" : localCustomer.status === "rejected" ? "text-red-600" : "text-yellow-600"} />
-            <Row label="Active"  value={localCustomer.isActive ? "Yes" : "No"} accent={localCustomer.isActive ? "text-emerald-600" : "text-gray-500"} />
-            <Row label="Trusted" value={localCustomer.isTrusted ? "Yes — orders auto-approved" : "No"} accent={localCustomer.isTrusted ? "text-blue-600" : "text-gray-500"} />
-            <Row label="Flagged" value={localCustomer.isFlagged ? "Yes" : "No"} accent={localCustomer.isFlagged ? "text-red-600" : "text-gray-500"} />
-            <Row icon={ICONS.calendar} label="Registered" value={fmtDateTime(localCustomer.createdAt)} />
-          </Section>
         </div>
       </div>
-    </div>
+
+      <DeleteModal
+        open={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={async () => {
+          await onDelete(customer._id);
+          setShowDeleteModal(false);
+        }}
+        customer={customer}
+        loading={deleting}
+      />
+    </>
   );
 }
 
@@ -321,7 +362,6 @@ function CustomerCard({ customer, onView }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <p className="text-sm font-black text-gray-900 truncate">{customer.name}</p>
-            <StatusBadge status={customer.status} />
           </div>
           <p className="text-xs text-gray-400 truncate mt-0.5">{customer.email}</p>
           <p className="text-xs text-gray-400">{customer.phoneNumber}</p>
@@ -368,7 +408,6 @@ export default function MyCustomers() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError]           = useState("");
 
-  const [status,    setStatus]    = useState("");
   const [isFlagged, setIsFlagged] = useState("");
   const [search,    setSearch]    = useState("");
 
@@ -379,6 +418,9 @@ export default function MyCustomers() {
 
   const [drawerCustomer, setDrawerCustomer] = useState(null);
   const [drawerOpen,     setDrawerOpen]     = useState(false);
+  const [processing, setProcessing]         = useState(false);
+  const [deleting, setDeleting]             = useState(false);
+  const [flagModal, setFlagModal]           = useState({ open: false, customer: null });
   const [toast, setToast] = useState({ msg: "", type: "success" });
   const showToast = (msg, type = "success") => setToast({ msg, type });
 
@@ -395,7 +437,6 @@ export default function MyCustomers() {
     isRefresh ? setRefreshing(true) : setLoading(true);
     try {
       const params = { page: pg, limit: LIMIT };
-      if (status)               params.status    = status;
       if (isFlagged === "true") params.isFlagged = "true";
       // Uses the /super-admin/customers/my endpoint
       const res = await saAPI.getMyCustomers(params);
@@ -409,24 +450,64 @@ export default function MyCustomers() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, status, isFlagged]);
+  }, [page, isFlagged]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
   const handleFilter = (key, val) => {
     setPage(1);
-    if (key === "status")    setStatus(val);
     if (key === "isFlagged") setIsFlagged(val);
   };
 
   const changePage = (p) => { setPage(p); fetchCustomers(false, p); };
 
-  const handleStatusChanged = (updatedCustomer, errorMsg) => {
-    if (errorMsg) { showToast(errorMsg, "error"); return; }
-    setCustomers((prev) =>
-      prev.map((c) => (c._id === updatedCustomer._id ? { ...c, status: updatedCustomer.status } : c))
-    );
-    showToast(`Status updated to ${updatedCustomer.status}.`);
+  // ── Actions ────────────────────────────────────────────
+  const handleTrust = async (customer) => {
+    setProcessing(true);
+    try {
+      await saAPI.trustCustomerForSA(customer._id);
+      showToast(`${customer.name} marked as trusted for your shop`);
+      setCustomers((prev) =>
+        prev.map((c) => c._id === customer._id ? { ...c, isTrusted: true, isFlagged: false, flagReason: null } : c)
+      );
+      setDrawerCustomer((prev) => prev ? { ...prev, isTrusted: true, isFlagged: false, flagReason: null } : prev);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to mark trusted', 'error');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleFlag = async (customerId, reason) => {
+    setProcessing(true);
+    try {
+      await saAPI.flagCustomerForSA(customerId, { reason });
+      showToast('Customer flagged as scam for your shop');
+      setCustomers((prev) =>
+        prev.map((c) => c._id === customerId ? { ...c, isFlagged: true, isTrusted: false, flagReason: reason } : c)
+      );
+      setDrawerCustomer((prev) => prev ? { ...prev, isFlagged: true, isTrusted: false, flagReason: reason } : prev);
+      setFlagModal({ open: false, customer: null });
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to flag customer', 'error');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleDelete = async (customerId) => {
+    setDeleting(true);
+    try {
+      await saAPI.deleteCustomer(customerId);
+      showToast('Customer deleted successfully');
+      setCustomers((prev) => prev.filter((c) => c._id !== customerId));
+      setDrawerOpen(false);
+      setDrawerCustomer(null);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to delete customer', 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   // Client-side search
@@ -537,16 +618,6 @@ export default function MyCustomers() {
           />
         </div>
         <select
-          value={status}
-          onChange={(e) => handleFilter("status", e.target.value)}
-          className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400 transition"
-        >
-          <option value="">All Statuses</option>
-          <option value="approved">Approved</option>
-          <option value="pending">Pending</option>
-          <option value="rejected">Rejected</option>
-        </select>
-        <select
           value={isFlagged}
           onChange={(e) => handleFilter("isFlagged", e.target.value)}
           className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400 transition"
@@ -554,9 +625,9 @@ export default function MyCustomers() {
           <option value="">All Customers</option>
           <option value="true">Flagged Only</option>
         </select>
-        {(status || isFlagged || search) && (
+        {(isFlagged || search) && (
           <button
-            onClick={() => { setStatus(""); setIsFlagged(""); setSearch(""); setPage(1); }}
+            onClick={() => { setIsFlagged(""); setSearch(""); setPage(1); }}
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-500 hover:bg-gray-50 transition"
           >
             <Ico d={ICONS.close} className="w-3.5 h-3.5" /> Clear
@@ -571,10 +642,10 @@ export default function MyCustomers() {
             <Ico d={ICONS.shop} className="w-full h-full" />
           </div>
           <p className="font-bold text-gray-600">
-            {search || status || isFlagged ? "No customers match your filters" : "No customers yet"}
+            {search || isFlagged ? "No customers match your filters" : "No customers yet"}
           </p>
           <p className="text-sm text-gray-400 mt-1">
-            {search || status || isFlagged
+            {search || isFlagged
               ? "Try adjusting your filters"
               : "Customers will appear here once they place an order with your shop"}
           </p>
@@ -591,7 +662,7 @@ export default function MyCustomers() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  {["Customer", "Contact", "Status", "Buy Orders", "Sell Orders", "Total Orders", "Volume", "Last Order", "Actions"].map((h) => (
+                  {["Customer", "Contact", "Buy Orders", "Sell Orders", "Total Orders", "Volume", "Last Order", "Actions"].map((h) => (
                     <th key={h} className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">
                       {h}
                     </th>
@@ -610,6 +681,18 @@ export default function MyCustomers() {
                         <div>
                           <p className="font-black text-gray-900 text-sm">{c.name}</p>
                           <p className="text-xs text-gray-400 truncate max-w-40">{c.email}</p>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            {c.isTrusted && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                                <Ico d={ICONS.shield} className="w-2.5 h-2.5" /> Trusted
+                              </span>
+                            )}
+                            {c.isFlagged && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-red-50 text-red-700 border border-red-200">
+                                <Ico d={ICONS.flag} className="w-2.5 h-2.5" /> Flagged
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -617,22 +700,6 @@ export default function MyCustomers() {
                     <td className="px-5 py-4">
                       <p className="text-sm text-gray-700 font-medium">{c.phoneNumber ?? "—"}</p>
                       {c.city && <p className="text-xs text-gray-400">{c.city}</p>}
-                    </td>
-                    {/* Status */}
-                    <td className="px-5 py-4">
-                      <div className="flex flex-col gap-1">
-                        <StatusBadge status={c.status} />
-                        {c.isTrusted && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap w-fit">
-                            <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
-                          </span>
-                        )}
-                        {c.isFlagged && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200 whitespace-nowrap w-fit">
-                            <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
-                          </span>
-                        )}
-                      </div>
                     </td>
                     {/* Buy Orders */}
                     <td className="px-5 py-4">
@@ -731,9 +798,22 @@ export default function MyCustomers() {
       <CustomerDrawer
         open={drawerOpen}
         customer={drawerCustomer}
-        onClose={() => setDrawerOpen(false)}
-        onStatusChanged={handleStatusChanged}
+        onClose={() => { setDrawerOpen(false); setDrawerCustomer(null); }}
+        onTrust={handleTrust}
+        onFlag={(c) => setFlagModal({ open: true, customer: c })}
+        onDelete={handleDelete}
+        processing={processing}
+        deleting={deleting}
       />
+
+      {/* ── Flag Modal ── */}
+      <FlagModal
+        open={flagModal.open}
+        onClose={() => setFlagModal({ open: false, customer: null })}
+        onConfirm={(reason) => handleFlag(flagModal.customer?._id, reason)}
+        loading={processing}
+      />
+
       <Toast msg={toast.msg} type={toast.type} onClose={() => setToast({ msg: "", type: "success" })} />
     </div>
   );

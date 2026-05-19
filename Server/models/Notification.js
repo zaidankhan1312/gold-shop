@@ -22,7 +22,6 @@ const notificationSchema = new mongoose.Schema(
       enum: [
         "order",
         "price_update",
-        "customer_approval",
         "customer_flagged",
         "system",
         "whatsapp",

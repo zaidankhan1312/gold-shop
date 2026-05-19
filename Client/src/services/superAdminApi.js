@@ -98,3 +98,10 @@ export const getMyOrders = (params) =>
 // ─── Delete Order ─────────────────────────────────
 export const deleteOrder = (id) =>
   api.delete(`/super-admin/orders/${id}`);
+
+// ─── Super Admin's Own Shop Customer Trust/Flag ───────────────
+export const trustCustomerForSA = (id) =>
+  api.put(`/super-admin/customers/${id}/trust`);
+
+export const flagCustomerForSA = (id, data) =>
+  api.put(`/super-admin/customers/${id}/flag`, data);

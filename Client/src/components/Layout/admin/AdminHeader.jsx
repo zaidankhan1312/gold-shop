@@ -1,6 +1,7 @@
 // frontend/src/components/Layout/AdminHeader.jsx
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
-import { HiOutlineLogout } from 'react-icons/hi';
+import { HiOutlineLogout, HiOutlineHome } from 'react-icons/hi';
 
 /**
  * AdminHeader
@@ -10,6 +11,7 @@ import { HiOutlineLogout } from 'react-icons/hi';
  */
 export default function AdminHeader({ sidebarWidth = 240 }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
@@ -20,18 +22,14 @@ export default function AdminHeader({ sidebarWidth = 240 }) {
       className="fixed top-0 right-0 z-30 h-16 bg-white border-b border-gray-100 shadow-sm flex items-center justify-between px-6 transition-all duration-300"
       style={{ left: sidebarWidth }}
     >
-      {/* Left: shop info */}
-      <div className="min-w-0">
-        <p className="text-[15px] font-black text-gray-900 leading-tight truncate">
-          {user?.shopName || 'Your Shop'}
-        </p>
-        <p className="text-xs text-gray-400 leading-tight mt-0.5">
-          Good to have you back,{' '}
-          <span className="font-semibold text-gray-500">
-            {user?.name?.split(' ')[0] || 'Admin'}
-          </span>
-        </p>
-      </div>
+      {/* Left: Back to Home button */}
+      <button
+        onClick={() => navigate('/')}
+        className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 hover:text-amber-600 hover:bg-amber-50 transition-all duration-200"
+      >
+        <HiOutlineHome className="w-4 h-4" />
+        <span className="hidden sm:inline">Back to Home</span>
+      </button>
 
       {/* Right: badge + avatar + logout */}
       <div className="flex items-center gap-3 shrink-0">

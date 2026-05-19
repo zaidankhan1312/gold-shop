@@ -62,14 +62,16 @@ export const login = async (req, res) => {
 
     const { user, role } = userData;
 
+    // For admin and super admin only - check if active
     if (role !== 'customer' && user.isActive === false) {
       return res.status(401).json({ message: 'Account is deactivated. Contact super admin.' });
     }
 
+    // For customers - only check if flagged (status and isActive removed)
     if (role === 'customer') {
-      if (user.status === 'rejected') return res.status(401).json({ message: 'Your account was rejected. Please contact the shop.' });
-      if (user.status === 'pending')  return res.status(401).json({ message: 'Account pending approval. Please wait for admin approval.' });
-      if (!user.isActive)             return res.status(401).json({ message: 'Account not active. Contact admin.' });
+      if (user.isFlagged === true) {
+        return res.status(401).json({ message: 'Your account has been flagged. Please contact support.' });
+      }
     }
 
     const isMatch = await user.comparePassword(password);
@@ -93,8 +95,8 @@ export const login = async (req, res) => {
       ...(role === 'customer' && {
         phoneNumber: user.phoneNumber,
         whatsappNumber: user.whatsappNumber,
-        status: user.status,
         isTrusted: user.isTrusted,
+        isFlagged: user.isFlagged,
       }),
     };
 

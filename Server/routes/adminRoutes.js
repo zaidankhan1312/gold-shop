@@ -11,8 +11,6 @@ import {
   updateShopSettings,
   getPendingCustomers,
   getAllCustomers,
-  approveCustomer,
-  rejectCustomer,
   trustCustomer,
   flagCustomer,
   getOrders,
@@ -49,8 +47,6 @@ router.put('/settings', upload.single('logo'), updateShopSettings);
 // Customer management
 router.get('/customers/pending', getPendingCustomers);
 router.get('/customers', getAllCustomers);
-router.put('/customers/:id/approve', approveCustomer);
-router.put('/customers/:id/reject', rejectCustomer);
 router.put('/customers/:id/trust', trustCustomer);
 router.put('/customers/:id/flag', flagCustomer);
 router.delete('/customers/:id', deleteCustomer);

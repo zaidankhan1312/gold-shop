@@ -278,9 +278,8 @@ export default function AdminDashboard() {
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard label="Pending Orders"    value={stats?.pendingOrders ?? 0}   sub="Awaiting approval" color="bg-yellow-50 text-yellow-600"  icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>} />
-        <StatCard label="Pending Customers" value={stats?.pendingCustomers ?? 0} sub="Need approval"     color="bg-blue-50 text-blue-600"     icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>} />
-        <StatCard label="Total Customers"   value={stats?.totalCustomers ?? 0}  sub="Approved"          color="bg-emerald-50 text-emerald-600" icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>} />
-        <StatCard label="Total Orders"      value={stats?.totalOrders ?? 0}     sub="All time"          color="bg-purple-50 text-purple-600"  icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" /></svg>} />
+        <StatCard label="Trusted Customers" value={stats?.trustedCustomers ?? 0} sub="Auto-approve orders"     color="bg-emerald-50 text-emerald-600"     icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>} />
+        <StatCard label="Flagged Customers"   value={stats?.flaggedCustomers ?? 0}  sub="Marked as scam"          color="bg-red-50 text-red-600" icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" /></svg>} />        <StatCard label="Total Customers"      value={stats?.totalCustomers ?? 0}     sub="All time"          color="bg-purple-50 text-purple-600"  icon={<svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>} />
       </div>
 
       {/* ── SELL Price Cards ── */}
@@ -734,8 +733,8 @@ export default function AdminDashboard() {
                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pending Orders</p>
                   </div>
                   <div className="bg-gray-50 rounded-xl p-3 text-center">
-                    <p className="text-lg font-black text-gray-900">{stats?.pendingCustomers ?? '—'}</p>
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pending Customers</p>
+                    <p className="text-lg font-black text-gray-900">{stats?.trustedCustomers ?? 0}</p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Trusted</p>
                   </div>
                 </div>
               </div>

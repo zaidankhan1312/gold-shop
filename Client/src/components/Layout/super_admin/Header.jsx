@@ -1,9 +1,11 @@
 // components/Layout/super_admin/Header.jsx
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
-import { HiOutlineLogout, HiOutlineMail } from 'react-icons/hi';
+import { HiOutlineLogout, HiOutlineHome } from 'react-icons/hi';
 
 export default function Header({ sidebarWidth = 240 }) {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
@@ -17,27 +19,14 @@ export default function Header({ sidebarWidth = 240 }) {
         boxShadow: '0 1px 0 0 #f3f4f6, 0 2px 8px 0 rgba(0,0,0,0.04)',
       }}
     >
-      {/* ── LEFT: Greeting + email ─────────────────────────────── */}
-      <div className="min-w-0 flex flex-col justify-center gap-0.5">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-[12.5px] font-medium text-gray-400 shrink-0">Welcome,</span>
-          <span
-            className="text-[15px] font-black truncate"
-            style={{
-              background: 'linear-gradient(90deg, #92400e 0%, #d97706 55%, #f59e0b 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-            }}
-          >
-            {user?.name || 'Admin'}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <HiOutlineMail className="w-3 h-3 text-gray-300 shrink-0" />
-          <p className="text-[11px] text-gray-400 truncate leading-none">{user?.email}</p>
-        </div>
-      </div>
+      {/* ── LEFT: Back to Home button ─────────────────────────── */}
+      <button
+        onClick={() => navigate('/')}
+        className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-semibold text-gray-600 hover:text-amber-600 hover:bg-amber-50 transition-all duration-200"
+      >
+        <HiOutlineHome className="w-4 h-4" />
+        <span className="hidden sm:inline">Back to Home</span>
+      </button>
 
       {/* ── RIGHT: Controls ────────────────────────────────────── */}
       <div className="flex items-center gap-2.5 shrink-0">

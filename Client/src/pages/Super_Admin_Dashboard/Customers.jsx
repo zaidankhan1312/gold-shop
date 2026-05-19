@@ -49,14 +49,6 @@ const AVATAR_COLORS = [
 const avatarColor = (name) =>
   AVATAR_COLORS[(name?.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
 
-// ─── Status configs ────────────────────────────────────────────────────────────
-
-const STATUS_CFG = {
-  approved: { label: "Approved", bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", dot: "bg-emerald-400" },
-  pending:  { label: "Pending",  bg: "bg-yellow-50",  text: "text-yellow-700",  border: "border-yellow-200",  dot: "bg-yellow-400"  },
-  rejected: { label: "Rejected", bg: "bg-red-50",     text: "text-red-600",     border: "border-red-200",     dot: "bg-red-400"     },
-};
-
 // ─── Icon helper ──────────────────────────────────────────────────────────────
 
 const Ico = ({ d, className = "w-4 h-4" }) => (
@@ -106,41 +98,14 @@ function Toast({ msg, type, onClose }) {
   );
 }
 
-// ─── Status badge ─────────────────────────────────────────────────────────────
-
-function StatusBadge({ status }) {
-  const cfg = STATUS_CFG[status] ?? { label: status, bg: "bg-gray-50", text: "text-gray-600", border: "border-gray-200", dot: "bg-gray-400" };
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
-  );
-}
-
 // ─── Customer detail drawer ───────────────────────────────────────────────────
 
-function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
-  const [updating, setUpdating] = useState(false);
+function CustomerDrawer({ customer, open, onClose }) {
   const [localCustomer, setLocalCustomer] = useState(customer);
 
   useEffect(() => { setLocalCustomer(customer); }, [customer]);
 
   if (!open || !localCustomer) return null;
-
-  const handleStatusChange = async (newStatus) => {
-    setUpdating(true);
-    try {
-      const res = await saAPI.updateCustomerStatus(localCustomer._id, { status: newStatus });
-      const updated = res.data?.customer || { ...localCustomer, status: newStatus };
-      setLocalCustomer(updated);
-      onStatusChanged(updated);
-    } catch (err) {
-      onStatusChanged(null, err.response?.data?.message || "Failed to update status.");
-    } finally {
-      setUpdating(false);
-    }
-  };
 
   const Row = ({ icon, label, value, accent }) =>
     value != null && value !== "" ? (
@@ -163,15 +128,6 @@ function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
       {children}
     </div>
   );
-
-  const STATUS_BTN = {
-    approved: { bg: "bg-emerald-50 hover:bg-emerald-100", text: "text-emerald-700", border: "border-emerald-200" },
-    pending:  { bg: "bg-yellow-50 hover:bg-yellow-100",   text: "text-yellow-700",  border: "border-yellow-200" },
-    rejected: { bg: "bg-red-50 hover:bg-red-100",         text: "text-red-600",     border: "border-red-200" },
-  };
-
-  const allStatuses = ["pending", "approved", "rejected"];
-  const availableStatuses = allStatuses.filter(s => s !== localCustomer.status);
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-end">
@@ -196,7 +152,6 @@ function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
               <p className="text-xl font-black text-gray-900 truncate">{localCustomer.name}</p>
               <p className="text-sm text-gray-500 truncate">{localCustomer.email}</p>
               <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                <StatusBadge status={localCustomer.status} />
                 {localCustomer.isTrusted && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
                     <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
@@ -208,35 +163,6 @@ function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
                   </span>
                 )}
               </div>
-            </div>
-          </div>
-
-          {/* Status Change Section */}
-          <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-3">Change Status</p>
-            <div className="flex flex-wrap gap-2">
-              {availableStatuses.map((s) => {
-                const cfg = STATUS_BTN[s];
-                const isUpdating = updating === s;
-                return (
-                  <button
-                    key={s}
-                    onClick={() => handleStatusChange(s)}
-                    disabled={!!updating}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-black border transition disabled:opacity-50
-                      ${cfg.bg} ${cfg.text} ${cfg.border}`}
-                  >
-                    {isUpdating ? (
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                        Updating…
-                      </span>
-                    ) : (
-                      `→ ${s.charAt(0).toUpperCase() + s.slice(1)}`
-                    )}
-                  </button>
-                );
-              })}
             </div>
           </div>
 
@@ -257,12 +183,8 @@ function CustomerDrawer({ customer, open, onClose, onStatusChanged }) {
           </Section>
 
           <Section title="Account">
-            <Row label="Account Status" value={localCustomer.status?.toUpperCase()} accent={localCustomer.status === "approved" ? "text-emerald-600" : localCustomer.status === "rejected" ? "text-red-600" : "text-yellow-600"} />
-            <Row label="Active"         value={localCustomer.isActive ? "Yes" : "No"} accent={localCustomer.isActive ? "text-emerald-600" : "text-gray-500"} />
             <Row label="Trusted"        value={localCustomer.isTrusted ? "Yes — orders auto-approved" : "No"} accent={localCustomer.isTrusted ? "text-blue-600" : "text-gray-500"} />
             <Row label="Flagged"        value={localCustomer.isFlagged ? "Yes" : "No"} accent={localCustomer.isFlagged ? "text-red-600" : "text-gray-500"} />
-            <Row icon={ICONS.shop}  label="Approved By (Shop)" value={localCustomer.approvedBy?.shopName} />
-            <Row icon={ICONS.calendar} label="Approved At"     value={fmtDateTime(localCustomer.approvedAt)} />
             <Row icon={ICONS.calendar} label="Registered"      value={fmtDateTime(localCustomer.createdAt)} />
           </Section>
 
@@ -288,7 +210,6 @@ function CustomerCard({ customer, onView }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <p className="text-sm font-black text-gray-900 truncate">{customer.name}</p>
-            <StatusBadge status={customer.status} />
           </div>
           <p className="text-xs text-gray-400 truncate mt-0.5">{customer.email}</p>
           <p className="text-xs text-gray-400">{customer.phoneNumber}</p>
@@ -337,7 +258,6 @@ export default function Customers() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError]           = useState("");
 
-  const [status,    setStatus]    = useState("");
   const [isFlagged, setIsFlagged] = useState("");
   const [search,    setSearch]    = useState("");
 
@@ -366,7 +286,6 @@ export default function Customers() {
     isRefresh ? setRefreshing(true) : setLoading(true);
     try {
       const params = { page: pg, limit: LIMIT };
-      if (status)           params.status    = status;
       if (isFlagged === "true") params.isFlagged = "true";
       const res = await saAPI.getCustomers(params);
       const d = res.data ?? res;
@@ -379,30 +298,18 @@ export default function Customers() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, status, isFlagged]);
+  }, [page, isFlagged]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
   const handleFilter = (key, val) => {
     setPage(1);
-    if (key === "status")    setStatus(val);
     if (key === "isFlagged") setIsFlagged(val);
   };
 
   const changePage = (p) => {
     setPage(p);
     fetchCustomers(false, p);
-  };
-
-  const handleStatusChanged = (updatedCustomer, errorMsg) => {
-    if (errorMsg) { 
-      showToast(errorMsg, "error"); 
-      return; 
-    }
-    setCustomers((prev) =>
-      prev.map((c) => (c._id === updatedCustomer._id ? { ...c, status: updatedCustomer.status } : c))
-    );
-    showToast(`Customer status updated to ${updatedCustomer.status}.`);
   };
 
   // ── Client-side search (within current page results) ──────────────────────
@@ -415,16 +322,13 @@ export default function Customers() {
       c.phoneNumber?.includes(q) ||
       c.whatsappNumber?.includes(q) ||
       c.city?.toLowerCase().includes(q) ||
-      c.address?.toLowerCase().includes(q) ||
-      c.approvedBy?.shopName?.toLowerCase().includes(q)
+      c.address?.toLowerCase().includes(q)
     );
   });
 
   // ── Stats (from current page — indicative) ─────────────────────────────────
   const counts = {
     total:    total,
-    approved: customers.filter((c) => c.status === "approved").length,
-    pending:  customers.filter((c) => c.status === "pending").length,
     flagged:  customers.filter((c) => c.isFlagged).length,
     trusted:  customers.filter((c) => c.isTrusted).length,
   };
@@ -476,19 +380,16 @@ export default function Customers() {
       </div>
 
       {/* ── Stats strip ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {[
-          { key: "status:approved", label: "Approved", count: counts.approved, color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", active: status === "approved" },
-          { key: "status:pending",  label: "Pending",  count: counts.pending,  color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200",   active: status === "pending"  },
-          { key: "flag:true",       label: "Flagged",  count: counts.flagged,  color: "text-red-700",    bg: "bg-red-50 border-red-200",          active: isFlagged === "true"  },
-          { key: "trust",           label: "Trusted",  count: counts.trusted,  color: "text-blue-700",   bg: "bg-blue-50 border-blue-200",        active: false                 },
+          { key: "total",   label: "Total",     count: counts.total,   color: "text-gray-900",   bg: "bg-white border-gray-100" },
+          { key: "trusted", label: "Trusted",   count: counts.trusted, color: "text-blue-700",   bg: "bg-blue-50 border-blue-200" },
+          { key: "flag",    label: "Flagged",   count: counts.flagged, color: "text-red-700",    bg: "bg-red-50 border-red-200", active: isFlagged === "true" },
         ].map(({ key, label, count, color, bg, active }) => (
           <button
             key={key}
             onClick={() => {
-              if (key === "status:approved") handleFilter("status", status === "approved" ? "" : "approved");
-              else if (key === "status:pending") handleFilter("status", status === "pending" ? "" : "pending");
-              else if (key === "flag:true") handleFilter("isFlagged", isFlagged === "true" ? "" : "true");
+              if (key === "flag") handleFilter("isFlagged", isFlagged === "true" ? "" : "true");
             }}
             className={`rounded-2xl border px-4 py-3 text-center transition hover:shadow-sm cursor-pointer
               ${active ? bg + " shadow-sm" : "bg-white border-gray-100 hover:border-gray-200"}`}
@@ -509,20 +410,10 @@ export default function Customers() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, phone, city, shop…"
+            placeholder="Search by name, email, phone, city…"
             className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent transition placeholder-gray-300"
           />
         </div>
-        <select
-          value={status}
-          onChange={(e) => handleFilter("status", e.target.value)}
-          className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400 transition"
-        >
-          <option value="">All Statuses</option>
-          <option value="approved">Approved</option>
-          <option value="pending">Pending</option>
-          <option value="rejected">Rejected</option>
-        </select>
         <select
           value={isFlagged}
           onChange={(e) => handleFilter("isFlagged", e.target.value)}
@@ -531,9 +422,9 @@ export default function Customers() {
           <option value="">All Customers</option>
           <option value="true">Flagged Only</option>
         </select>
-        {(status || isFlagged || search) && (
+        {(isFlagged || search) && (
           <button
-            onClick={() => { setStatus(""); setIsFlagged(""); setSearch(""); setPage(1); }}
+            onClick={() => { setIsFlagged(""); setSearch(""); setPage(1); }}
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-500 hover:bg-gray-50 transition"
           >
             <Ico d={ICONS.close} className="w-3.5 h-3.5" /> Clear
@@ -548,10 +439,10 @@ export default function Customers() {
             <Ico d={ICONS.user} className="w-full h-full" />
           </div>
           <p className="font-bold text-gray-600">
-            {search || status || isFlagged ? "No customers match your filters" : "No customers yet"}
+            {search || isFlagged ? "No customers match your filters" : "No customers yet"}
           </p>
           <p className="text-sm text-gray-400 mt-1">
-            {search || status || isFlagged ? "Try adjusting your filters" : "Customers will appear here once they register"}
+            {search || isFlagged ? "Try adjusting your filters" : "Customers will appear here once they register"}
           </p>
         </div>
       ) : isMobile ? (
@@ -570,7 +461,7 @@ export default function Customers() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-100">
                 <tr>
-                  {["Customer", "Contact", "Status", "Flags", "Shop", "Activity", "Registered", "Actions"].map((h) => (
+                  {["Customer", "Contact", "Flags", "Activity", "Registered", "Actions"].map((h) => (
                     <th key={h} className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">
                       {h}
                     </th>
@@ -597,10 +488,6 @@ export default function Customers() {
                       <p className="text-sm text-gray-700 font-medium">{c.phoneNumber ?? "—"}</p>
                       {c.city && <p className="text-xs text-gray-400">{c.city}</p>}
                     </td>
-                    {/* Status */}
-                    <td className="px-5 py-4">
-                      <StatusBadge status={c.status} />
-                    </td>
                     {/* Flags */}
                     <td className="px-5 py-4">
                       <div className="flex flex-col gap-1">
@@ -618,12 +505,6 @@ export default function Customers() {
                           <span className="text-xs text-gray-300">—</span>
                         )}
                       </div>
-                    </td>
-                    {/* Shop */}
-                    <td className="px-5 py-4">
-                      <p className="text-sm text-gray-600 font-medium">
-                        {c.approvedBy?.shopName ?? "—"}
-                      </p>
                     </td>
                     {/* Activity */}
                     <td className="px-5 py-4">
@@ -722,7 +603,6 @@ export default function Customers() {
         open={drawerOpen}
         customer={drawerCustomer}
         onClose={() => setDrawerOpen(false)}
-        onStatusChanged={handleStatusChanged}
       />
 
       {/* Toast */}

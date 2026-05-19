@@ -44,14 +44,6 @@ const AVATAR_COLORS = [
 const avatarColor = (name) =>
   AVATAR_COLORS[(name?.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
 
-// ─── Status configs ────────────────────────────────────────────────────────────
-
-const STATUS_CFG = {
-  approved: { label: "Approved", bg: "bg-emerald-50", text: "text-emerald-700", border: "border-emerald-200", dot: "bg-emerald-400" },
-  pending:  { label: "Pending",  bg: "bg-yellow-50",  text: "text-yellow-700",  border: "border-yellow-200",  dot: "bg-yellow-400" },
-  rejected: { label: "Rejected", bg: "bg-red-50",     text: "text-red-600",     border: "border-red-200",     dot: "bg-red-400" },
-};
-
 // ─── Icons ─────────────────────────────────────────────────────────────────────
 
 const Ico = ({ d, className = "w-4 h-4" }) => (
@@ -101,18 +93,6 @@ function Toast({ msg, type, onClose }) {
       <span className="flex-1">{msg}</span>
       <button onClick={onClose} className="opacity-70 hover:opacity-100 text-lg leading-none ml-1">×</button>
     </div>
-  );
-}
-
-// ─── Status badge ──────────────────────────────────────────────────────────────
-
-function StatusBadge({ status }) {
-  const cfg = STATUS_CFG[status] ?? { label: status, bg: "bg-gray-50", text: "text-gray-600", border: "border-gray-200", dot: "bg-gray-400" };
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
   );
 }
 
@@ -172,7 +152,7 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
       </div>
     ) : null;
 
-  // Always renders (for booleans like isActive, isTrusted, isFlagged)
+  // Always renders (for booleans like isTrusted, isFlagged)
   const BoolRow = ({ icon, label, isTrue, trueText, falseText, trueAccent = "text-emerald-600", falseAccent = "text-gray-400" }) => (
     <div className="flex items-start gap-3 py-2.5 border-b border-gray-100 last:border-0">
       {icon && (
@@ -226,7 +206,6 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
 
         {/* ── Badge strip ── */}
         <div className="px-6 py-3 flex items-center gap-2 flex-wrap border-b border-gray-100 bg-gray-50/50 shrink-0">
-          <StatusBadge status={localCustomer.status} />
           {localCustomer.isTrusted && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
               <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
@@ -235,16 +214,6 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
           {localCustomer.isFlagged && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
               <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
-            </span>
-          )}
-          {localCustomer.isActive !== undefined && (
-            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[10px] font-black border ${
-              localCustomer.isActive
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "bg-gray-100 text-gray-500 border-gray-200"
-            }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${localCustomer.isActive ? "bg-emerald-400" : "bg-gray-400"}`} />
-              {localCustomer.isActive ? "Active" : "Inactive"}
             </span>
           )}
         </div>
@@ -299,30 +268,6 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
               <div className="bg-gray-50 rounded-2xl p-4 border border-gray-100">
                 <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-2">Account</p>
 
-                {/* Status text */}
-                <div className="flex items-start gap-3 py-2.5 border-b border-gray-100">
-                  <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center text-gray-400 shrink-0 mt-0.5 border border-gray-100 shadow-sm">
-                    <Ico d={ICONS.checkCircle} className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Status</p>
-                    <p className={`text-sm font-bold mt-1 uppercase tracking-wide ${
-                      localCustomer.status === "approved" ? "text-emerald-600"
-                      : localCustomer.status === "rejected" ? "text-red-600"
-                      : "text-yellow-600"
-                    }`}>{localCustomer.status}</p>
-                  </div>
-                </div>
-
-                <BoolRow
-                  icon={ICONS.checkCircle}
-                  label="Active"
-                  isTrue={localCustomer.isActive}
-                  trueText="Yes"
-                  falseText="No"
-                  trueAccent="text-emerald-600"
-                  falseAccent="text-gray-500"
-                />
                 <BoolRow
                   icon={ICONS.shield}
                   label="Trusted"
@@ -341,8 +286,6 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
                   trueAccent="text-red-600"
                   falseAccent="text-gray-500"
                 />
-                <InfoRow icon={ICONS.shop}     label="Approved By" value={localCustomer.approvedBy?.shopName} />
-                <InfoRow icon={ICONS.calendar} label="Approved At" value={fmtDateTime(localCustomer.approvedAt)} />
                 <InfoRow icon={ICONS.calendar} label="Registered"  value={fmtDateTime(localCustomer.createdAt)} />
               </div>
             </div>
@@ -358,32 +301,7 @@ function CustomerModal({ customer, open, onClose, onStatusChanged }) {
               </div>
             )}
 
-            {/* Change status */}
-            <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 mb-3">Change Status</p>
-              <div className="flex flex-wrap gap-2">
-                {availableStatuses.map((s) => {
-                  const cfg = STATUS_BTN[s];
-                  return (
-                    <button
-                      key={s}
-                      onClick={() => handleStatusChange(s)}
-                      disabled={!!updating}
-                      className={`px-4 py-2 rounded-xl text-xs font-black border transition disabled:opacity-50 ${cfg.bg} ${cfg.text} ${cfg.border}`}
-                    >
-                      {updating === s ? (
-                        <span className="flex items-center gap-1.5">
-                          <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                          Updating…
-                        </span>
-                      ) : (
-                        `→ ${s.charAt(0).toUpperCase() + s.slice(1)}`
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* Change status - Removed as customers no longer have status field */}
           </div>
         </div>
       </div>
@@ -409,7 +327,6 @@ function CustomerCard({ customer, onView }) {
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <p className="text-sm font-black text-gray-900 truncate">{customer.name}</p>
-            <StatusBadge status={customer.status} />
           </div>
           <p className="text-xs text-gray-400 truncate mt-0.5">{customer.email}</p>
           <p className="text-xs text-gray-400">{customer.phoneNumber}</p>
@@ -527,7 +444,6 @@ export default function AllCustomers() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError]           = useState("");
 
-  const [status,    setStatus]    = useState("");
   const [isFlagged, setIsFlagged] = useState("");
   const [search,    setSearch]    = useState("");
 
@@ -556,7 +472,6 @@ export default function AllCustomers() {
     isRefresh ? setRefreshing(true) : setLoading(true);
     try {
       const params = { page: pg, limit: LIMIT };
-      if (status)               params.status    = status;
       if (isFlagged === "true") params.isFlagged = "true";
       const res = await saAPI.getCustomers(params);
       const d = res.data ?? res;
@@ -569,13 +484,12 @@ export default function AllCustomers() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, status, isFlagged]);
+  }, [page, isFlagged]);
 
   useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
   const handleFilter = (key, val) => {
     setPage(1);
-    if (key === "status")    setStatus(val);
     if (key === "isFlagged") setIsFlagged(val);
   };
 
@@ -589,9 +503,9 @@ export default function AllCustomers() {
   const handleStatusChanged = (updatedCustomer, errorMsg) => {
     if (errorMsg) { showToast(errorMsg, "error"); return; }
     setCustomers((prev) =>
-      prev.map((c) => (c._id === updatedCustomer._id ? { ...c, status: updatedCustomer.status } : c))
+      prev.map((c) => (c._id === updatedCustomer._id ? { ...c, isTrusted: updatedCustomer.isTrusted, isFlagged: updatedCustomer.isFlagged } : c))
     );
-    showToast(`Status updated to ${updatedCustomer.status}.`);
+    showToast(`Customer updated.`);
   };
 
   const filtered = customers.filter((c) => {
@@ -601,16 +515,14 @@ export default function AllCustomers() {
       c.name?.toLowerCase().includes(q) ||
       c.email?.toLowerCase().includes(q) ||
       c.phoneNumber?.includes(q) ||
-      c.city?.toLowerCase().includes(q) ||
-      c.approvedBy?.shopName?.toLowerCase().includes(q)
+      c.city?.toLowerCase().includes(q)
     );
   });
 
   const counts = {
     total,
-    approved: customers.filter((c) => c.status === "approved").length,
-    pending:  customers.filter((c) => c.status === "pending").length,
     flagged:  customers.filter((c) => c.isFlagged).length,
+    trusted:  customers.filter((c) => c.isTrusted).length,
   };
 
   // ── Guards ─────────────────────────────────────────────────────────────────
@@ -663,19 +575,16 @@ export default function AllCustomers() {
         </div>
 
         {/* ── Stats strip ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {[
-            { key: "status:approved", label: "Approved", count: counts.approved, color: "text-emerald-700", bg: "bg-emerald-50 border-emerald-200", active: status === "approved" },
-            { key: "status:pending",  label: "Pending",  count: counts.pending,  color: "text-yellow-700", bg: "bg-yellow-50 border-yellow-200",   active: status === "pending"  },
-            { key: "flag:true",       label: "Flagged",  count: counts.flagged,  color: "text-red-700",    bg: "bg-red-50 border-red-200",          active: isFlagged === "true"  },
-            { key: "total",           label: "Total",    count: fmt(total),      color: "text-violet-700", bg: "bg-violet-50 border-violet-200",    active: false                 },
+            { key: "total",   label: "Total",   count: fmt(counts.total), color: "text-violet-700", bg: "bg-violet-50 border-violet-200", active: false },
+            { key: "trusted", label: "Trusted", count: counts.trusted,     color: "text-blue-700",   bg: "bg-blue-50 border-blue-200",     active: false },
+            { key: "flag",    label: "Flagged", count: counts.flagged,     color: "text-red-700",    bg: "bg-red-50 border-red-200",        active: isFlagged === "true" },
           ].map(({ key, label, count, color, bg, active }) => (
             <button
               key={key}
               onClick={() => {
-                if (key === "status:approved") handleFilter("status", status === "approved" ? "" : "approved");
-                else if (key === "status:pending") handleFilter("status", status === "pending" ? "" : "pending");
-                else if (key === "flag:true") handleFilter("isFlagged", isFlagged === "true" ? "" : "true");
+                if (key === "flag") handleFilter("isFlagged", isFlagged === "true" ? "" : "true");
               }}
               className={`rounded-2xl border px-4 py-3.5 text-center transition hover:shadow-sm cursor-pointer
                 ${active ? bg + " shadow-sm" : "bg-white border-gray-100 hover:border-gray-200"}`}
@@ -695,19 +604,10 @@ export default function AllCustomers() {
             <input
               type="text" value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email, phone, city, shop…"
+              placeholder="Search by name, email, phone, city…"
               className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-violet-400 focus:border-transparent transition placeholder-gray-300"
             />
           </div>
-          <select
-            value={status} onChange={(e) => handleFilter("status", e.target.value)}
-            className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-violet-400 transition shrink-0"
-          >
-            <option value="">All Statuses</option>
-            <option value="approved">Approved</option>
-            <option value="pending">Pending</option>
-            <option value="rejected">Rejected</option>
-          </select>
           <select
             value={isFlagged} onChange={(e) => handleFilter("isFlagged", e.target.value)}
             className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-violet-400 transition shrink-0"
@@ -715,9 +615,9 @@ export default function AllCustomers() {
             <option value="">All Customers</option>
             <option value="true">Flagged Only</option>
           </select>
-          {(status || isFlagged || search) && (
+          {(isFlagged || search) && (
             <button
-              onClick={() => { setStatus(""); setIsFlagged(""); setSearch(""); setPage(1); }}
+              onClick={() => { setIsFlagged(""); setSearch(""); setPage(1); }}
               className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-500 hover:bg-gray-50 transition shrink-0"
             >
               <Ico d={ICONS.close} className="w-3.5 h-3.5" /> Clear
@@ -732,10 +632,10 @@ export default function AllCustomers() {
               <Ico d={ICONS.user} className="w-full h-full" />
             </div>
             <p className="font-bold text-gray-600">
-              {search || status || isFlagged ? "No customers match your filters" : "No customers yet"}
+              {search || isFlagged ? "No customers match your filters" : "No customers yet"}
             </p>
             <p className="text-sm text-gray-400 mt-1">
-              {search || status || isFlagged ? "Try adjusting your filters" : "Customers will appear here once they register"}
+              {search || isFlagged ? "Try adjusting your filters" : "Customers will appear here once they register"}
             </p>
           </div>
         ) : isMobile ? (
@@ -750,16 +650,13 @@ export default function AllCustomers() {
             )}
           </div>
         ) : (
-          /* ── Desktop table ──
-             The outer div has overflow-hidden to prevent page scroll.
-             The inner div has overflow-x-auto for table scrolling.
-             This keeps the table contained within the content area. */
+          /* ── Desktop table ── */
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm flex flex-col overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm" style={{ minWidth: "860px" }}>
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    {["Customer", "Contact", "Status", "Buy", "Sell", "Total Orders", "Shops", "Volume", "Registered", ""].map((h, i) => (
+                    {["Customer", "Contact", "Buy", "Sell", "Total Orders", "Shops", "Volume", "Registered", ""].map((h, i) => (
                       <th key={i} className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">
                         {h}
                       </th>
@@ -782,6 +679,18 @@ export default function AllCustomers() {
                           <div className="min-w-0">
                             <p className="font-black text-gray-900 text-sm leading-tight">{c.name}</p>
                             <p className="text-xs text-gray-400 truncate max-w-35">{c.email}</p>
+                            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                              {c.isTrusted && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                                  <Ico d={ICONS.shield} className="w-2.5 h-2.5" /> Trusted
+                                </span>
+                              )}
+                              {c.isFlagged && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-red-50 text-red-700 border border-red-200">
+                                  <Ico d={ICONS.flag} className="w-2.5 h-2.5" /> Flagged
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -789,22 +698,6 @@ export default function AllCustomers() {
                       <td className="px-5 py-4 whitespace-nowrap">
                         <p className="text-sm text-gray-700 font-medium">{c.phoneNumber ?? "—"}</p>
                         {c.city && <p className="text-xs text-gray-400">{c.city}</p>}
-                      </td>
-                      {/* Status */}
-                      <td className="px-5 py-4">
-                        <div className="flex flex-col gap-1">
-                          <StatusBadge status={c.status} />
-                          {c.isTrusted && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200 w-fit whitespace-nowrap">
-                              <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
-                            </span>
-                          )}
-                          {c.isFlagged && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200 w-fit whitespace-nowrap">
-                              <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
-                            </span>
-                          )}
-                        </div>
                       </td>
                       {/* Buy */}
                       <td className="px-5 py-4 whitespace-nowrap">
@@ -844,7 +737,7 @@ export default function AllCustomers() {
                       <td className="px-5 py-4 whitespace-nowrap text-xs text-gray-400">
                         {fmtDate(c.createdAt)}
                       </td>
-                      {/* Actions — always visible, no hover needed */}
+                      {/* Actions */}
                       <td className="px-5 py-4 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => { setModalCustomer(c); setModalOpen(true); }}

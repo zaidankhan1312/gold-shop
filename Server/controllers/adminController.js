@@ -2,6 +2,7 @@
 // controllers/adminController.js
 // ============================================================
 import Admin from '../models/Admin.js';
+import mongoose from 'mongoose';
 import Customer from '../models/Customer.js';
 import Order from '../models/Order.js';
 import Picture from '../models/Picture.js';
@@ -44,12 +45,42 @@ export const getDashboard = async (req, res) => {
     const base2385       = Math.round((basePKR_24k * (23.85 / 24)) * 100) / 100;
     const basePKR_silver = livePrices.silver.pricePerTolaPKR;
 
-    const [pendingOrders, pendingCustomers, totalCustomers, totalOrders] = await Promise.all([
+    // Get orders with approved or completed status to find active customers
+    const [pendingOrders, totalOrders, approvedOrders, completedOrders] = await Promise.all([
       Order.countDocuments({ adminId, status: 'pending' }),
-      Customer.countDocuments({ primaryAdminId: adminId, status: 'pending' }),
-      Customer.countDocuments({ primaryAdminId: adminId, status: 'approved' }),
       Order.countDocuments({ adminId }),
+      Order.countDocuments({ adminId, status: 'approved' }),
+      Order.countDocuments({ adminId, status: 'completed' }),
     ]);
+
+    // Get unique customer IDs from approved AND completed orders
+    const orderCustomers = await Order.aggregate([
+      { 
+        $match: { 
+          adminId: new mongoose.Types.ObjectId(adminId),
+          status: { $in: ['approved', 'completed'] }
+        } 
+      },
+      { $group: { _id: '$customerId' } },
+      { $group: { _id: null, customers: { $addToSet: '$_id' } } }
+    ]);
+    
+    const activeCustomerIds = orderCustomers[0]?.customers || [];
+    const totalCustomers = activeCustomerIds.length;
+
+    // Get trusted customers from the Customer collection (based on isTrusted flag)
+    const trustedCustomers = await Customer.countDocuments({
+      _id: { $in: activeCustomerIds },
+      isTrusted: true
+    });
+
+    // Get flagged customers from the Customer collection (based on isFlagged flag)
+    const flaggedCustomers = await Customer.countDocuments({
+      _id: { $in: activeCustomerIds },
+      isFlagged: true
+    });
+
+    const pendingCustomers = 0; // No pending customers needed anymore
 
     // ── Build currency entries ────────────────────────────
     // Admin's rates are: pure live rate + admin's OWN diff only.
@@ -121,9 +152,19 @@ export const getDashboard = async (req, res) => {
         address:        admin.address,
         city:           admin.city,
       },
-      stats: { pendingOrders, pendingCustomers, totalCustomers, totalOrders },
+      stats: { 
+        pendingOrders, 
+        pendingCustomers,
+        totalCustomers, 
+        totalOrders, 
+        trustedCustomers, 
+        flaggedCustomers,
+        approvedOrders,
+        completedOrders
+      },
     });
   } catch (error) {
+    console.error('Dashboard error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -232,75 +273,41 @@ export const getPendingCustomers = async (req, res) => {
   }
 };
 
+// ── CUSTOMER MANAGEMENT ───────────────────────────────────
+// Note: Customer registration is now automatic. No approval needed.
+// Admins can only trust or flag customers, and delete them.
+
 export const getAllCustomers = async (req, res) => {
   try {
-    const { status, isTrusted, isFlagged } = req.query;
-    const query = { primaryAdminId: req.user.id };
-    if (status)               query.status    = status;
-    if (isTrusted === 'true') query.isTrusted = true;
-    if (isFlagged === 'true') query.isFlagged = true;
-
-    const customers = await Customer.find(query).select('-password').sort({ createdAt: -1 });
-    res.status(200).json({ success: true, count: customers.length, customers });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-export const approveCustomer = async (req, res) => {
-  try {
-    const customer = await Customer.findById(req.params.id);
-    if (!customer) return res.status(404).json({ message: 'Customer not found' });
-
-    customer.isActive       = true;
-    customer.status         = 'approved';
-    customer.approvedBy     = req.user.id;
-    customer.approvedAt     = new Date();
-    customer.primaryAdminId = req.user.id;
-    await customer.save();
-
-    const admin = await Admin.findById(req.user.id);
-    await Notification.create({
-      userId:    customer._id,
-      userModel: 'Customer',
-      title:     'Account Approved!',
-      message:   `Your account has been approved by ${admin.shopName}. You can now place orders.`,
-      type:      'customer_approval',
-      data:      { adminId: req.user.id, shopName: admin.shopName },
+    const adminId = req.user.id;
+    const { isTrusted, isFlagged } = req.query;
+    const query = { primaryAdminId: adminId };
+    
+    // Get all customers for this admin first
+    let customers = await Customer.find(query).select('-password').sort({ createdAt: -1 });
+    
+    // For each customer, check their per-shop trust/flag status for this admin
+    let filteredCustomers = customers.map(c => {
+      const shopRelation = c.shopRelations?.find(r => r.adminId.toString() === adminId) || {};
+      const customerObj = c.toObject();
+      
+      // Override trust/flag with per-shop values
+      customerObj.isTrusted = shopRelation.isTrusted || false;
+      customerObj.isFlagged = shopRelation.isFlagged || false;
+      customerObj.flagReason = shopRelation.flagReason || null;
+      
+      return customerObj;
     });
-
-    res.status(200).json({
-      success: true,
-      message: 'Customer approved',
-      whatsappLink: generateWhatsAppLink(
-        customer.whatsappNumber || customer.phoneNumber,
-        whatsAppTemplates.accountApproved(customer.name, admin.shopName)
-      ),
-    });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-export const rejectCustomer = async (req, res) => {
-  try {
-    const { reason } = req.body;
-    const customer = await Customer.findById(req.params.id);
-    if (!customer) return res.status(404).json({ message: 'Customer not found' });
-
-    customer.status   = 'rejected';
-    customer.isActive = false;
-    await customer.save();
-
-    await Notification.create({
-      userId:    customer._id,
-      userModel: 'Customer',
-      title:     'Account Status Update',
-      message:   `Your account registration has been reviewed. ${reason || 'Please contact the shop for details.'}`,
-      type:      'customer_approval',
-    });
-
-    res.status(200).json({ success: true, message: 'Customer rejected' });
+    
+    // Apply filters
+    if (isTrusted === 'true') {
+      filteredCustomers = filteredCustomers.filter(c => c.isTrusted === true);
+    }
+    if (isFlagged === 'true') {
+      filteredCustomers = filteredCustomers.filter(c => c.isFlagged === true);
+    }
+    
+    res.status(200).json({ success: true, count: filteredCustomers.length, customers: filteredCustomers });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -308,13 +315,28 @@ export const rejectCustomer = async (req, res) => {
 
 export const trustCustomer = async (req, res) => {
   try {
+    const adminId = req.user.id;
     const customer = await Customer.findById(req.params.id);
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
 
-    customer.isTrusted  = true;
-    customer.isFlagged  = false;
-    customer.flagReason = null;
-    customer.flaggedBy  = null;
+    // Find or create shop relation for this admin
+    const relationIndex = customer.shopRelations.findIndex(r => r.adminId.toString() === adminId);
+    
+    if (relationIndex === -1) {
+      customer.shopRelations.push({
+        adminId: adminId,
+        isTrusted: true,
+        isFlagged: false,
+        flaggedBy: null,
+        flagReason: null
+      });
+    } else {
+      customer.shopRelations[relationIndex].isTrusted = true;
+      customer.shopRelations[relationIndex].isFlagged = false;
+      customer.shopRelations[relationIndex].flaggedBy = null;
+      customer.shopRelations[relationIndex].flagReason = null;
+    }
+    
     await customer.save();
 
     res.status(200).json({ success: true, message: 'Customer marked as trusted. Future orders will skip approval.' });
@@ -326,27 +348,40 @@ export const trustCustomer = async (req, res) => {
 export const flagCustomer = async (req, res) => {
   try {
     const { reason } = req.body;
+    const adminId = req.user.id;
     const customer = await Customer.findById(req.params.id);
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
 
-    customer.isFlagged  = true;
-    customer.isTrusted  = false;
-    customer.flaggedBy  = req.user.id;
-    customer.flagReason = reason || 'Flagged as potential scam';
-    customer.isActive   = false;
-    customer.status     = 'rejected';
+    // Find or create shop relation for this admin
+    const relationIndex = customer.shopRelations.findIndex(r => r.adminId.toString() === adminId);
+    
+    if (relationIndex === -1) {
+      customer.shopRelations.push({
+        adminId: adminId,
+        isTrusted: false,
+        isFlagged: true,
+        flaggedBy: adminId,
+        flagReason: reason || 'Flagged as potential scam'
+      });
+    } else {
+      customer.shopRelations[relationIndex].isTrusted = false;
+      customer.shopRelations[relationIndex].isFlagged = true;
+      customer.shopRelations[relationIndex].flaggedBy = adminId;
+      customer.shopRelations[relationIndex].flagReason = reason || 'Flagged as potential scam';
+    }
+    
     await customer.save();
 
     const SAs = await (await import('../models/SuperAdmin.js')).default.find();
     const admin = await Admin.findById(req.user.id);
     for (const sa of SAs) {
       await Notification.create({
-        userId:    sa._id,
+        userId: sa._id,
         userModel: 'SuperAdmin',
-        title:     'Customer Flagged as Scam',
-        message:   `${admin.shopName} flagged customer ${customer.name} as scam. Reason: ${reason || 'Not specified'}`,
-        type:      'customer_flagged',
-        data:      { customerId: customer._id, adminId: req.user.id },
+        title: 'Customer Flagged as Scam',
+        message: `${admin.shopName} flagged customer ${customer.name} as scam. Reason: ${reason || 'Not specified'}`,
+        type: 'customer_flagged',
+        data: { customerId: customer._id, adminId: req.user.id },
       });
     }
 
@@ -387,7 +422,7 @@ export const getOrders = async (req, res) => {
     const skip = (Number(page) - 1) * Number(limit);
     const [orders, total] = await Promise.all([
       Order.find(query)
-        .populate('customerId', 'name email phoneNumber whatsappNumber isTrusted isFlagged')
+        .populate('customerId', 'name email phoneNumber whatsappNumber shopRelations')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(Number(limit)),
@@ -416,11 +451,7 @@ export const approveOrder = async (req, res) => {
       Admin.findById(req.user.id),
     ]);
 
-    const completedCount = await Order.countDocuments({ customerId: order.customerId, status: 'completed' });
-    if (completedCount >= 1 && !customer.isTrusted) {
-      customer.isTrusted = true;
-      await customer.save();
-    }
+    // Auto-trust logic REMOVED - customers must be trusted manually by admin
 
     await Notification.create({
       userId:    order.customerId,
@@ -653,15 +684,30 @@ export const updatePicture = async (req, res) => {
 export const getAnalytics = async (req, res) => {
   try {
     const adminId = req.user.id;
-    const admin   = await Admin.findById(adminId);
+    const admin = await Admin.findById(adminId);
+
+    // Get unique customers with approved/completed orders
+    const orderCustomers = await Order.aggregate([
+      { 
+        $match: { 
+          adminId: new mongoose.Types.ObjectId(adminId),
+          status: { $in: ['approved', 'completed'] }
+        } 
+      },
+      { $group: { _id: '$customerId' } }
+    ]);
+    
+    const activeCustomerIds = orderCustomers.map(c => c._id);
+    const totalCustomers = activeCustomerIds.length;
+
+    const [trustedCustomers, flaggedCustomers] = await Promise.all([
+      Customer.countDocuments({ _id: { $in: activeCustomerIds }, isTrusted: true }),
+      Customer.countDocuments({ _id: { $in: activeCustomerIds }, isFlagged: true }),
+    ]);
 
     const [
-      totalCustomers, pendingCustomers, trustedCustomers,
       totalOrders, pendingOrders, approvedOrders, completedOrders, rejectedOrders,
     ] = await Promise.all([
-      Customer.countDocuments({ primaryAdminId: adminId }),
-      Customer.countDocuments({ primaryAdminId: adminId, status: 'pending' }),
-      Customer.countDocuments({ primaryAdminId: adminId, isTrusted: true }),
       Order.countDocuments({ adminId }),
       Order.countDocuments({ adminId, status: 'pending' }),
       Order.countDocuments({ adminId, status: 'approved' }),
@@ -678,7 +724,7 @@ export const getAnalytics = async (req, res) => {
         .sort({ createdAt: -1 })
         .limit(10),
       Order.aggregate([
-        { $match: { adminId: new (await import('mongoose')).default.Types.ObjectId(adminId), createdAt: { $gte: sixMonthsAgo } } },
+        { $match: { adminId: new mongoose.Types.ObjectId(adminId), createdAt: { $gte: sixMonthsAgo } } },
         {
           $group: {
             _id:     { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
@@ -690,20 +736,136 @@ export const getAnalytics = async (req, res) => {
       ]),
     ]);
 
+    // ── NEW: Weekly Sales & Buys Data (Last 7 days) ─────────────────────────
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
+    const weeklyOrders = await Order.aggregate([
+      {
+        $match: {
+          adminId: new mongoose.Types.ObjectId(adminId),
+          createdAt: { $gte: sevenDaysAgo },
+          status: 'completed'
+        }
+      },
+      {
+        $group: {
+          _id: { $dayOfWeek: '$createdAt' },
+          sales: {
+            $sum: {
+              $cond: [{ $eq: ['$orderType', 'buy'] }, { $ifNull: ['$finalizedAmount', '$totalAmount'] }, 0]
+            }
+          },
+          buys: {
+            $sum: {
+              $cond: [{ $eq: ['$orderType', 'sell'] }, { $ifNull: ['$finalizedAmount', '$totalAmount'] }, 0]
+            }
+          },
+          salesCount: { $sum: { $cond: [{ $eq: ['$orderType', 'buy'] }, 1, 0] } },
+          buysCount: { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
+          orderCount: { $sum: 1 }
+        }
+      },
+      { $sort: { '_id': 1 } }
+    ]);
+
+    const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const weeklyData = [];
+    for (let i = 1; i <= 7; i++) {
+      const found = weeklyOrders.find(w => w._id === i);
+      weeklyData.push({
+        day: DAY_NAMES[i - 1],
+        sales: found?.sales || 0,
+        buys: found?.buys || 0,
+        salesCount: found?.salesCount || 0,
+        buysCount: found?.buysCount || 0,
+        totalOrders: found?.orderCount || 0
+      });
+    }
+
+    // ── NEW: Daily Sales & Buys Data (Last 30 days) ─────────────────────────
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    thirtyDaysAgo.setHours(0, 0, 0, 0);
+
+    const dailyOrders = await Order.aggregate([
+      {
+        $match: {
+          adminId: new mongoose.Types.ObjectId(adminId),
+          createdAt: { $gte: thirtyDaysAgo },
+          status: 'completed'
+        }
+      },
+      {
+        $group: {
+          _id: {
+            year: { $year: '$createdAt' },
+            month: { $month: '$createdAt' },
+            day: { $dayOfMonth: '$createdAt' },
+            date: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }
+          },
+          sales: {
+            $sum: {
+              $cond: [{ $eq: ['$orderType', 'buy'] }, { $ifNull: ['$finalizedAmount', '$totalAmount'] }, 0]
+            }
+          },
+          buys: {
+            $sum: {
+              $cond: [{ $eq: ['$orderType', 'sell'] }, { $ifNull: ['$finalizedAmount', '$totalAmount'] }, 0]
+            }
+          },
+          salesCount: { $sum: { $cond: [{ $eq: ['$orderType', 'buy'] }, 1, 0] } },
+          buysCount: { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
+          orderCount: { $sum: 1 }
+        }
+      },
+      { $sort: { '_id.date': 1 } }
+    ]);
+
+    const dailyData = dailyOrders.map(d => ({
+      date: d._id.date,
+      sales: d.sales,
+      buys: d.buys,
+      salesCount: d.salesCount,
+      buysCount: d.buysCount,
+      totalOrders: d.orderCount
+    }));
+
     res.status(200).json({
       success: true,
-      shopInfo: { shopName: admin.shopName, totalSales: admin.totalSales, totalPurchases: admin.totalPurchases },
-      customers: { total: totalCustomers, pending: pendingCustomers, trusted: trustedCustomers },
-      orders:    { total: totalOrders, pending: pendingOrders, approved: approvedOrders, completed: completedOrders, rejected: rejectedOrders },
-      revenue:   { totalSales: admin.totalSales, totalPurchases: admin.totalPurchases, salesCount: admin.salesCount, purchasesCount: admin.purchasesCount },
+      shopInfo: { 
+        shopName: admin.shopName
+      },
+      customers: { 
+        total: totalCustomers, 
+        trusted: trustedCustomers, 
+        flagged: flaggedCustomers,
+        pending: 0
+      },
+      orders: { 
+        total: totalOrders, 
+        pending: pendingOrders, 
+        approved: approvedOrders, 
+        completed: completedOrders, 
+        rejected: rejectedOrders 
+      },
+      revenue: { 
+        totalSales: admin.totalSales || 0, 
+        totalPurchases: admin.totalPurchases || 0, 
+        salesCount: admin.salesCount || 0, 
+        purchasesCount: admin.purchasesCount || 0 
+      },
       recentOrders,
       monthlyTrend,
+      weeklyData,   // NEW: weekly sales/buys data
+      dailyData,    // NEW: daily sales/buys data (last 30 days)
     });
   } catch (error) {
+    console.error('Analytics error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
-
 // ── ADMIN NOTIFICATIONS ───────────────────────────────────
 export const getNotifications = async (req, res) => {
   try {

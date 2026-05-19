@@ -34,6 +34,8 @@ import {
   getMyOrders,
   deleteOrder,
   getMyCustomers,
+  trustCustomerForSA,
+  flagCustomerForSA
 } from '../controllers/superAdminController.js';
 
 const router = express.Router();
@@ -88,5 +90,9 @@ router.put('/notifications/read-all', markAllNotificationsRead);
 
 // ── Profile ───────────────────────────────────────
 router.put('/profile', updateProfile);
+
+
+router.put('/customers/:id/trust', trustCustomerForSA);
+router.put('/customers/:id/flag', flagCustomerForSA);
 
 export default router;

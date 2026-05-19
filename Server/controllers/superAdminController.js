@@ -501,7 +501,7 @@ export const getMyOrders = async (req, res) => {
     const skip = (Number(page) - 1) * Number(limit);
     const [orders, total] = await Promise.all([
       Order.find(query)
-        .populate('customerId', 'name email phoneNumber whatsappNumber isTrusted isFlagged')  // ← FIXED: 'customerId' not 'customer'
+        .populate('customerId', 'name email phoneNumber whatsappNumber shopRelations') // ← FIXED: 'customerId' not 'customer'
         .populate('adminId', 'shopName phoneNumber')  // This is fine
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -684,49 +684,96 @@ export const updateOrderStatus = async (req, res) => {
 
 // ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
 // Each customer appears ONCE. Order counts aggregated across all shops.
+// ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
+// ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
+// Each customer appears ONCE. Order counts aggregated across all shops.
+// ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
+// Each customer appears ONCE. Order counts aggregated across all shops.
+// Only includes customers who have at least ONE approved OR completed order.
+// ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
+// Only includes customers who have at least ONE approved OR completed order.
+// ── ALL CUSTOMERS (system-wide, each customer once) ───────────────────────────
+// Only includes customers who have at least ONE approved OR completed order.
 export const getAllCustomers = async (req, res) => {
   try {
-    const { status, isFlagged, page = 1, limit = 20 } = req.query;
-    const query = {};
-    if (status)               query.status    = status;
-    if (isFlagged === 'true') query.isFlagged = true;
-
+    const { isFlagged, page = 1, limit = 20 } = req.query;
+    
     const skip = (Number(page) - 1) * Number(limit);
+    
+    // Get all customer IDs that have approved or completed orders using distinct
+    const customerIdsWithOrders = await Order.distinct('customerId', {
+      status: { $in: ['approved', 'completed'] }
+    });
+    
+    console.log('Customer IDs with approved/completed orders:', customerIdsWithOrders.length);
+    
+    if (customerIdsWithOrders.length === 0) {
+      return res.status(200).json({
+        success: true,
+        total: 0,
+        page: Number(page),
+        pages: 0,
+        customers: [],
+      });
+    }
+    
+    // Build query for customers
+    const query = { _id: { $in: customerIdsWithOrders } };
+    if (isFlagged === 'true') query.isFlagged = true;
+    
     const [customers, total] = await Promise.all([
       Customer.find(query)
         .select('-password')
-        .populate('approvedBy', 'shopName')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(Number(limit)),
       Customer.countDocuments(query),
     ]);
-
-    // For each customer, aggregate orders across ALL shops
+    
+    console.log('Customers found in DB:', customers.length);
+    
+    // For each customer, aggregate orders across ALL shops - ONLY approved OR completed
     const customerIds = customers.map((c) => c._id);
-    const orderAggs = await Order.aggregate([
-      { $match: { customerId: { $in: customerIds } } },
-      {
-        $group: {
-          _id:          '$customerId',
-          totalOrders:  { $sum: 1 },
-          buyOrders:    { $sum: { $cond: [{ $eq: ['$orderType', 'buy']  }, 1, 0] } },
-          sellOrders:   { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
-          totalSpent:   { $sum: { $ifNull: ['$finalizedAmount', '$totalAmount'] } },
-          shops: { $addToSet: '$adminId' },
+    
+    let orderAggs = [];
+    if (customerIds.length > 0) {
+      orderAggs = await Order.aggregate([
+        { 
+          $match: { 
+            customerId: { $in: customerIds },
+            status: { $in: ['approved', 'completed'] }
+          } 
         },
-      },
-    ]);
-
+        {
+          $group: {
+            _id:          '$customerId',
+            totalOrders:  { $sum: 1 },
+            buyOrders:    { $sum: { $cond: [{ $eq: ['$orderType', 'buy']  }, 1, 0] } },
+            sellOrders:   { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
+            totalSpent:   { $sum: { $ifNull: ['$finalizedAmount', '$totalAmount'] } },
+            shops: { $addToSet: '$adminId' },
+          },
+        },
+      ]);
+    }
+    
     const aggMap = {};
     orderAggs.forEach((a) => {
       aggMap[a._id.toString()] = a;
     });
-
+    
     const enriched = customers.map((c) => {
       const agg = aggMap[c._id.toString()] || {};
+      const customerObj = c.toObject();
+      
+      // Remove any fields that might cause issues
+      delete customerObj.approvedBy;
+      delete customerObj.approvedAt;
+      delete customerObj.status;
+      delete customerObj.isActive;
+      
       return {
-        ...c.toObject(),
+        ...customerObj,
         totalOrders:  agg.totalOrders  ?? 0,
         buyOrders:    agg.buyOrders    ?? 0,
         sellOrders:   agg.sellOrders   ?? 0,
@@ -734,14 +781,16 @@ export const getAllCustomers = async (req, res) => {
         shopCount:    agg.shops?.length ?? 0,
       };
     });
-
+    
     res.status(200).json({
-      success: true, total,
+      success: true, 
+      total: total,
       page:  Number(page),
       pages: Math.ceil(total / Number(limit)),
       customers: enriched,
     });
   } catch (error) {
+    console.error('getAllCustomers error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -749,74 +798,138 @@ export const getAllCustomers = async (req, res) => {
 // ── MY CUSTOMERS (Super Admin's own shop customers) ───────────────────────────
 // Customers who placed at least one order with the SA shop.
 // Each customer appears ONCE; buy/sell counts are for SA shop only.
+// ── MY CUSTOMERS (Super Admin's own shop customers) ───────────────────────────
+// Customers who placed at least one order with the SA shop.
+// Each customer appears ONCE; buy/sell counts are for SA shop only.
+// ONLY includes customers with approved OR completed orders.
+// ── MY CUSTOMERS (Super Admin's own shop customers) ───────────────────────────
+// Customers who placed at least one order with the SA shop.
+// Each customer appears ONCE; buy/sell counts are for SA shop only.
+// ONLY includes customers with approved OR completed orders.
 export const getMyCustomers = async (req, res) => {
   try {
-    const { status, isFlagged, page = 1, limit = 20 } = req.query;
+    const { isFlagged, page = 1, limit = 20 } = req.query;
     const saId = new mongoose.Types.ObjectId(req.user.id);
 
-    // Aggregate orders for SA shop
-    const matchStage = { adminId: saId };
-
-    const pipeline = [
-      { $match: matchStage },
-      {
-        $group: {
-          _id:         '$customerId',
-          totalOrders: { $sum: 1 },
-          buyOrders:   { $sum: { $cond: [{ $eq: ['$orderType', 'buy']  }, 1, 0] } },
-          sellOrders:  { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
-          totalSpent:  { $sum: { $ifNull: ['$finalizedAmount', '$totalAmount'] } },
-          lastOrder:   { $max: '$createdAt' },
-        },
-      },
-      { $sort: { lastOrder: -1 } },
-      { $skip: (Number(page) - 1) * Number(limit) },
-      { $limit: Number(limit) },
-      {
-        $lookup: {
-          from:         'customers',
-          localField:   '_id',
-          foreignField: '_id',
-          as:           'customer',
-        },
-      },
-      { $unwind: '$customer' },
-    ];
-
-    // Apply customer-level filters
-    if (status)               pipeline.splice(1, 0, { $match: { 'customer.status':    status } });
-    if (isFlagged === 'true') pipeline.splice(1, 0, { $match: { 'customer.isFlagged': true   } });
-
-    // Count pipeline (without pagination)
-    const countPipeline = [
-      { $match: matchStage },
-      { $group: { _id: '$customerId' } },
-      { $count: 'total' },
-    ];
-
-    const [rows, countResult] = await Promise.all([
-      Order.aggregate(pipeline),
-      Order.aggregate(countPipeline),
+    // First, get all customer IDs that have approved or completed orders with this shop
+    const customerIdsWithOrders = await Order.distinct('customerId', {
+      adminId: saId,
+      status: { $in: ['approved', 'completed'] }
+    });
+    
+    console.log('Customer IDs with approved/completed orders:', customerIdsWithOrders.length);
+    
+    if (customerIdsWithOrders.length === 0) {
+      return res.status(200).json({
+        success: true,
+        total: 0,
+        page: Number(page),
+        pages: 0,
+        customers: [],
+      });
+    }
+    
+    // Build query for customers - only those with approved/completed orders
+    const query = { _id: { $in: customerIdsWithOrders } };
+    
+    const skip = (Number(page) - 1) * Number(limit);
+    
+    const [customers, total] = await Promise.all([
+      Customer.find(query)
+        .select('-password')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
+      Customer.countDocuments(query),
     ]);
-
-    const total = countResult[0]?.total ?? 0;
-
-    const customers = rows.map((r) => ({
-      ...r.customer,
-      totalOrders: r.totalOrders,
-      buyOrders:   r.buyOrders,
-      sellOrders:  r.sellOrders,
-      totalSpent:  r.totalSpent,
-      lastOrder:   r.lastOrder,
-    }));
-
+    
+    // For each customer, aggregate orders for SA shop - ONLY approved OR completed
+    const customerIds = customers.map((c) => c._id);
+    
+    let orderAggs = [];
+    if (customerIds.length > 0) {
+      orderAggs = await Order.aggregate([
+        { 
+          $match: { 
+            adminId: saId,
+            customerId: { $in: customerIds },
+            status: { $in: ['approved', 'completed'] }
+          } 
+        },
+        {
+          $group: {
+            _id:          '$customerId',
+            totalOrders:  { $sum: 1 },
+            buyOrders:    { $sum: { $cond: [{ $eq: ['$orderType', 'buy']  }, 1, 0] } },
+            sellOrders:   { $sum: { $cond: [{ $eq: ['$orderType', 'sell'] }, 1, 0] } },
+            totalSpent:   { $sum: { $ifNull: ['$finalizedAmount', '$totalAmount'] } },
+            lastOrder:    { $max: '$createdAt' },
+          },
+        },
+      ]);
+    }
+    
+    const aggMap = {};
+    orderAggs.forEach((a) => {
+      aggMap[a._id.toString()] = a;
+    });
+    
+    const enriched = customers.map((c) => {
+      const agg = aggMap[c._id.toString()] || {};
+      const customerObj = c.toObject();
+      
+      // Get per-shop trust/flag status for Super Admin's shop
+      let isTrusted = false;
+      let isFlagged = false;
+      let flagReason = null;
+      
+      if (customerObj.shopRelations && customerObj.shopRelations.length > 0) {
+        const shopRelation = customerObj.shopRelations.find(r => r.adminId.toString() === saId.toString());
+        if (shopRelation) {
+          isTrusted = shopRelation.isTrusted || false;
+          isFlagged = shopRelation.isFlagged || false;
+          flagReason = shopRelation.flagReason || null;
+        }
+      }
+      
+      // Remove any fields that might cause issues
+      delete customerObj.approvedBy;
+      delete customerObj.approvedAt;
+      delete customerObj.status;
+      delete customerObj.isActive;
+      delete customerObj.isTrusted;
+      delete customerObj.isFlagged;
+      delete customerObj.flagReason;
+      delete customerObj.flaggedBy;
+      
+      return {
+        ...customerObj,
+        totalOrders:  agg.totalOrders  ?? 0,
+        buyOrders:    agg.buyOrders    ?? 0,
+        sellOrders:   agg.sellOrders   ?? 0,
+        totalSpent:   agg.totalSpent   ?? 0,
+        lastOrder:    agg.lastOrder    ?? null,
+        isTrusted:    isTrusted,
+        isFlagged:    isFlagged,
+        flagReason:   flagReason,
+      };
+    });
+    
+    // Apply flagged filter if needed
+    let filteredEnriched = enriched;
+    if (isFlagged === 'true') {
+      filteredEnriched = enriched.filter(c => c.isFlagged === true);
+    }
+    
     res.status(200).json({
-      success: true, total,
+      success: true, 
+      total: filteredEnriched.length,
       page:  Number(page),
-      pages: Math.ceil(total / Number(limit)),
-      customers,
+      pages: Math.ceil(filteredEnriched.length / Number(limit)),
+      customers: filteredEnriched,
     });
   } catch (error) {
+    console.error('getMyCustomers error:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
@@ -858,6 +971,77 @@ export const updateCustomerStatus = async (req, res) => {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
+// ── SUPER ADMIN TRUST CUSTOMER (FOR SUPER ADMIN'S OWN SHOP) ─────────────────────
+export const trustCustomerForSA = async (req, res) => {
+  try {
+    const saId = req.user.id;
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) return res.status(404).json({ message: 'Customer not found' });
+
+    // Find or create shop relation for Super Admin's own shop
+    const relationIndex = customer.shopRelations.findIndex(r => r.adminId.toString() === saId);
+    
+    if (relationIndex === -1) {
+      customer.shopRelations.push({
+        adminId: saId,
+        isTrusted: true,
+        isFlagged: false,
+        flaggedBy: null,
+        flagReason: null
+      });
+    } else {
+      customer.shopRelations[relationIndex].isTrusted = true;
+      customer.shopRelations[relationIndex].isFlagged = false;
+      customer.shopRelations[relationIndex].flaggedBy = null;
+      customer.shopRelations[relationIndex].flagReason = null;
+    }
+    
+    await customer.save();
+
+    res.status(200).json({ success: true, message: 'Customer marked as trusted for your shop. Future orders will skip approval.' });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// ── SUPER ADMIN FLAG CUSTOMER (FOR SUPER ADMIN'S OWN SHOP) ─────────────────────
+export const flagCustomerForSA = async (req, res) => {
+  try {
+    const { reason } = req.body;
+    const saId = req.user.id;
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) return res.status(404).json({ message: 'Customer not found' });
+
+    // Find or create shop relation for Super Admin's own shop
+    const relationIndex = customer.shopRelations.findIndex(r => r.adminId.toString() === saId);
+    
+    if (relationIndex === -1) {
+      customer.shopRelations.push({
+        adminId: saId,
+        isTrusted: false,
+        isFlagged: true,
+        flaggedBy: saId,
+        flagReason: reason || 'Flagged as potential scam'
+      });
+    } else {
+      customer.shopRelations[relationIndex].isTrusted = false;
+      customer.shopRelations[relationIndex].isFlagged = true;
+      customer.shopRelations[relationIndex].flaggedBy = saId;
+      customer.shopRelations[relationIndex].flagReason = reason || 'Flagged as potential scam';
+    }
+    
+    await customer.save();
+
+    res.status(200).json({ success: true, message: 'Customer flagged as scam for your shop' });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+
+
+
 
 // ── ADMIN MANAGEMENT ───────────────────────────────────────────────────────────
 export const createAdmin = async (req, res) => {

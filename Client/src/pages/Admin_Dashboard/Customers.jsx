@@ -1,37 +1,63 @@
 // frontend/src/pages/Admin_Dashboard/Customers.jsx
+// Shows customers who have placed orders with this shop (approved or completed).
+// Styled after the Super Admin "My Customers" page.
 import { useState, useEffect, useCallback } from 'react';
 import * as adminAPI from '../../services/adminApi';
-import {
-  HiOutlineRefresh, HiOutlineSearch, HiOutlineEye, HiOutlineCheck,
-  HiOutlineX, HiOutlineShieldCheck, HiOutlineFlag, HiOutlinePhone,
-  HiOutlineLocationMarker, HiOutlineExclamationCircle, HiOutlineUsers,
-  HiOutlineTrash
-} from 'react-icons/hi';
 
-const fmt = (n) => n != null ? Number(n).toLocaleString('en-PK') : '—';
-const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-PK', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+// ─── Helpers ──────────────────────────────────────────────
+const fmt = (n, digits = 0) =>
+  n != null && !isNaN(Number(n))
+    ? Number(n).toLocaleString('en-PK', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+    : '—';
 
-const STATUS_CFG = {
-  pending:  { label: 'Pending',  bg: 'bg-yellow-50',  text: 'text-yellow-700',  border: 'border-yellow-200' },
-  approved: { label: 'Approved', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200' },
-  rejected: { label: 'Rejected', bg: 'bg-red-50',     text: 'text-red-600',     border: 'border-red-200' },
-};
+const fmtDate = (d) =>
+  d ? new Date(d).toLocaleDateString('en-PK', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
-function StatusBadge({ status }) {
-  const c = STATUS_CFG[status] || STATUS_CFG.pending;
-  return <span className={`inline-flex px-2.5 py-1 rounded-xl text-xs font-bold border ${c.bg} ${c.text} ${c.border}`}>{c.label}</span>;
-}
+const fmtDateTime = (d) =>
+  d ? new Date(d).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+const initials = (name) =>
+  name ? name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2) : '?';
 
 const AVATAR_COLORS = [
-  'from-amber-400 to-yellow-500',
+  'from-violet-400 to-purple-500',
   'from-blue-400 to-indigo-500',
   'from-emerald-400 to-teal-500',
   'from-rose-400 to-pink-500',
-  'from-violet-400 to-purple-500',
+  'from-amber-400 to-yellow-500',
+  'from-orange-400 to-red-500',
 ];
-const getAvatarColor = (name) => AVATAR_COLORS[(name?.charCodeAt(0) || 0) % AVATAR_COLORS.length];
-const getInitials = (name) => name ? name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2) : '?';
+const avatarColor = (name) => AVATAR_COLORS[(name?.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
 
+// ─── Icons ────────────────────────────────────────────────
+const Ico = ({ d, className = 'w-4 h-4' }) => (
+  <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+    <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+  </svg>
+);
+
+const ICONS = {
+  refresh:   'M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15',
+  search:    'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0',
+  close:     'M6 18L18 6M6 6l12 12',
+  alert:     'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z',
+  phone:     'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.948V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z',
+  mail:      'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+  city:      'M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z',
+  flag:      'M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9',
+  shield:    'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+  eye:       'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z',
+  check:     'M5 13l4 4L19 7',
+  calendar:  'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+  arrowUp:   'M7 11l5-5m0 0l5 5m-5-5v12',
+  arrowDown: 'M17 13l-5 5m0 0l-5-5m5 5V6',
+  shop:      'M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z M9 22V12h6v10',
+  chevLeft:  'M15 19l-7-7 7-7',
+  chevRight: 'M9 5l7 7-7 7',
+  trash:     'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16',
+};
+
+// ─── Toast ────────────────────────────────────────────────
 function Toast({ msg, type, onClose }) {
   useEffect(() => {
     if (!msg) return;
@@ -42,27 +68,40 @@ function Toast({ msg, type, onClose }) {
   return (
     <div className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-semibold max-w-sm
       ${type === 'error' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}`}>
-      {type === 'error' ? <HiOutlineExclamationCircle className="w-4 h-4" /> : <HiOutlineCheck className="w-4 h-4" />}
+      <Ico d={type === 'error' ? ICONS.alert : ICONS.check} className="w-4 h-4 shrink-0" />
       <span className="flex-1">{msg}</span>
-      <button onClick={onClose} className="opacity-70 hover:opacity-100 text-lg leading-none">×</button>
+      <button onClick={onClose} className="opacity-70 hover:opacity-100 text-lg leading-none ml-1">×</button>
     </div>
   );
 }
 
-// Delete Confirmation Modal
-function DeleteConfirmModal({ open, onClose, onConfirm, customer, loading }) {
+// ─── Order type pill ──────────────────────────────────────
+function OrderPill({ count, type }) {
+  if (!count) return null;
+  const isBuy = type === 'buy';
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border whitespace-nowrap
+      ${isBuy ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200'}`}>
+      <Ico d={isBuy ? ICONS.arrowDown : ICONS.arrowUp} className="w-2.5 h-2.5" />
+      {count} {isBuy ? 'buy' : 'sell'}
+    </span>
+  );
+}
+
+// ─── Delete Confirm Modal ─────────────────────────────────
+function DeleteModal({ open, onClose, onConfirm, customer, loading }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
         <div className="text-center">
           <div className="w-12 h-12 rounded-2xl bg-red-50 flex items-center justify-center mx-auto mb-3">
-            <HiOutlineTrash className="w-6 h-6 text-red-500" />
+            <Ico d={ICONS.trash} className="w-6 h-6 text-red-500" />
           </div>
           <p className="font-bold text-gray-900 text-lg">Delete Customer?</p>
           <p className="text-sm text-gray-500 mt-1">
-            Are you sure you want to delete {customer?.name}? This action cannot be undone.
+            Are you sure you want to delete {customer?.name}? This cannot be undone.
           </p>
         </div>
         <div className="flex gap-3">
@@ -71,7 +110,7 @@ function DeleteConfirmModal({ open, onClose, onConfirm, customer, loading }) {
           </button>
           <button onClick={onConfirm} disabled={loading}
             className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-500 hover:bg-red-600 disabled:opacity-60">
-            {loading ? 'Deleting...' : 'Delete Customer'}
+            {loading ? 'Deleting...' : 'Delete'}
           </button>
         </div>
       </div>
@@ -79,43 +118,187 @@ function DeleteConfirmModal({ open, onClose, onConfirm, customer, loading }) {
   );
 }
 
-function ConfirmDialog({ open, title, message, onConfirm, onCancel, loading, confirmClass = 'bg-amber-500 hover:bg-amber-600' }) {
-  if (!open) return null;
+// ─── Customer detail drawer ───────────────────────────────
+function CustomerDrawer({ customer, open, onClose, onApprove, onReject, onTrust, onFlag, onDelete, processing, deleting }) {
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  useEffect(() => {
+    if (!open) setShowDeleteModal(false);
+  }, [open]);
+
+  if (!open || !customer) return null;
+
+  const Row = ({ icon, label, value, accent }) =>
+    value != null && value !== '' ? (
+      <div className="flex items-start gap-3 py-2.5 border-b border-gray-50">
+        {icon && (
+          <div className="w-6 h-6 rounded-lg bg-gray-50 flex items-center justify-center text-gray-400 shrink-0 mt-0.5">
+            <Ico d={icon} className="w-3 h-3" />
+          </div>
+        )}
+        <div className="flex-1 min-w-0">
+          <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">{label}</p>
+          <p className={`text-sm font-semibold mt-0.5 break-words ${accent ?? 'text-gray-800'}`}>{value}</p>
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onCancel} />
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4">
-        <div className="text-center">
-          <p className="font-bold text-gray-900 text-lg">{title}</p>
-          <p className="text-sm text-gray-500 mt-1">{message}</p>
-        </div>
-        <div className="flex gap-3">
-          <button onClick={onCancel} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600">Cancel</button>
-          <button onClick={onConfirm} disabled={loading}
-            className={`flex-1 py-2.5 rounded-xl text-sm font-bold text-white ${confirmClass} disabled:opacity-60`}>
-            {loading ? 'Processing...' : 'Confirm'}
-          </button>
+    <>
+      <div className="fixed inset-0 z-40 flex items-center justify-end">
+        <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+        <div className="relative bg-white h-full w-full max-w-md shadow-2xl flex flex-col overflow-hidden">
+          {/* Header */}
+          <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between shrink-0">
+            <p className="font-black text-gray-900">Customer Details</p>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowDeleteModal(true)}
+                disabled={deleting}
+                title="Delete customer"
+                className="w-8 h-8 rounded-xl hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-gray-400 transition"
+              >
+                <Ico d={ICONS.trash} className="w-4 h-4" />
+              </button>
+              <button onClick={onClose} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center text-gray-400 transition">
+                <Ico d={ICONS.close} className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-5">
+            {/* Avatar + name */}
+            <div className="flex items-center gap-4">
+              <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+                <span className="text-white font-black text-xl">{initials(customer.name)}</span>
+              </div>
+              <div className="min-w-0">
+                <p className="text-xl font-black text-gray-900 truncate">{customer.name}</p>
+                <p className="text-sm text-gray-500 truncate">{customer.email}</p>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  {customer.isTrusted && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                      <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
+                    </span>
+                  )}
+                  {customer.isFlagged && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
+                      <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Order stats */}
+            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-600 mb-3">Order Activity</p>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="text-center">
+                  <p className="text-2xl font-black text-gray-900">{customer.totalOrders ?? 0}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Total</p>
+                </div>
+                <div className="text-center border-x border-amber-200">
+                  <p className="text-2xl font-black text-blue-700">{customer.buyOrders ?? 0}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Bought</p>
+                </div>
+                <div className="text-center">
+                  <p className="text-2xl font-black text-amber-700">{customer.sellOrders ?? 0}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Sold</p>
+                </div>
+              </div>
+              {customer.totalSpent > 0 && (
+                <div className="mt-3 pt-3 border-t border-amber-200 text-center">
+                  <p className="text-sm font-black text-amber-700">PKR {fmt(customer.totalSpent)}</p>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide mt-0.5">Total Volume</p>
+                </div>
+              )}
+              {customer.lastOrderDate && (
+                <p className="text-[10px] text-gray-400 text-center mt-2">
+                  Last order: {fmtDate(customer.lastOrderDate)}
+                </p>
+              )}
+            </div>
+
+            {/* Actions */}
+            {!customer.isTrusted && !customer.isFlagged && (
+              <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-3">Actions</p>
+                <div className="flex gap-2 flex-wrap">
+                  <button
+                    onClick={() => onTrust(customer)}
+                    disabled={processing}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-black border bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 disabled:opacity-50 transition flex items-center justify-center gap-1.5"
+                  >
+                    <Ico d={ICONS.shield} className="w-3.5 h-3.5" /> Mark Trusted
+                  </button>
+                  <button
+                    onClick={() => onFlag(customer)}
+                    disabled={processing}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-black border bg-red-50 hover:bg-red-100 text-red-700 border-red-200 disabled:opacity-50 transition flex items-center justify-center gap-1.5"
+                  >
+                    <Ico d={ICONS.flag} className="w-3.5 h-3.5" /> Flag Scam
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Flag reason */}
+            {customer.isFlagged && customer.flagReason && (
+              <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+                <p className="text-xs font-black text-red-700 mb-0.5">Flag Reason</p>
+                <p className="text-sm text-red-600">{customer.flagReason}</p>
+              </div>
+            )}
+
+            {/* Contact */}
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-1">Contact</p>
+              <Row icon={ICONS.mail}  label="Email"    value={customer.email} />
+              <Row icon={ICONS.phone} label="Phone"    value={customer.phoneNumber} />
+              <Row icon={ICONS.phone} label="WhatsApp" value={customer.whatsappNumber} />
+              <Row icon={ICONS.city}  label="City"     value={customer.city} />
+              <Row icon={ICONS.city}  label="Address"  value={customer.address} />
+            </div>
+
+            {/* Account */}
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400 mb-1">Account</p>
+              <Row label="Trusted" value={customer.isTrusted ? 'Yes — orders auto-approved' : 'No'} accent={customer.isTrusted ? 'text-blue-600' : 'text-gray-500'} />
+              <Row label="Flagged" value={customer.isFlagged ? 'Yes' : 'No'} accent={customer.isFlagged ? 'text-red-600' : 'text-gray-500'} />
+              <Row icon={ICONS.calendar} label="Registered" value={fmtDateTime(customer.createdAt)} />
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+
+      <DeleteModal
+        open={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        onConfirm={async () => {
+          await onDelete(customer._id);
+          setShowDeleteModal(false);
+        }}
+        customer={customer}
+        loading={deleting}
+      />
+    </>
   );
 }
 
+// ─── Flag Modal ───────────────────────────────────────────
 function FlagModal({ open, onClose, onConfirm, loading }) {
   const [reason, setReason] = useState('');
   const [err, setErr] = useState('');
   if (!open) return null;
-  const handleConfirm = () => {
-    if (!reason.trim()) { setErr('Please provide a reason'); return; }
-    onConfirm(reason);
-  };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
         <div className="text-center">
           <p className="font-bold text-gray-900 text-lg">Flag as Scam</p>
-          <p className="text-sm text-gray-500 mt-1">This deactivates the account and notifies super admin</p>
+          <p className="text-sm text-gray-500 mt-1">This deactivates the account and notifies super admin.</p>
         </div>
         <textarea value={reason} onChange={(e) => { setReason(e.target.value); setErr(''); }}
           placeholder="Reason (e.g., suspicious activity, payment issues)..." rows={3}
@@ -123,7 +306,12 @@ function FlagModal({ open, onClose, onConfirm, loading }) {
         {err && <p className="text-xs text-red-500">{err}</p>}
         <div className="flex gap-3">
           <button onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-semibold text-gray-600">Cancel</button>
-          <button onClick={handleConfirm} disabled={loading}
+          <button
+            onClick={() => {
+              if (!reason.trim()) { setErr('Please provide a reason'); return; }
+              onConfirm(reason);
+            }}
+            disabled={loading}
             className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-500 hover:bg-red-600 disabled:opacity-60">
             {loading ? 'Processing...' : 'Flag Customer'}
           </button>
@@ -133,235 +321,176 @@ function FlagModal({ open, onClose, onConfirm, loading }) {
   );
 }
 
-function CustomerDetailModal({ customer, onClose, onApprove, onReject, onTrust, onFlag, onDelete, processing, deleting }) {
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  
-  if (!customer) return null;
-  
-  const handleDeleteClick = () => {
-    setShowDeleteModal(true);
-  };
-
-  const handleDeleteConfirm = async () => {
-    await onDelete(customer._id);
-    setShowDeleteModal(false);
-  };
-
+// ─── Customer Card (mobile) ───────────────────────────────
+function CustomerCard({ customer, onView }) {
   return (
-    <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-        <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-          <div className="sticky top-0 bg-white border-b border-gray-100 px-6 py-4 flex items-center justify-between">
-            <div className="flex items-center gap-2 flex-wrap">
-              <StatusBadge status={customer.status} />
-              {customer.isTrusted && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
-                  <HiOutlineShieldCheck className="w-3 h-3" /> Trusted
-                </span>
-              )}
-              {customer.isFlagged && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
-                  <HiOutlineFlag className="w-3 h-3" /> Flagged
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleDeleteClick}
-                disabled={deleting}
-                className="w-8 h-8 rounded-xl hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-gray-400 transition"
-                title="Delete Customer"
-              >
-                <HiOutlineTrash className="w-4 h-4" />
-              </button>
-              <button onClick={onClose} className="w-8 h-8 rounded-xl hover:bg-gray-100 flex items-center justify-center text-gray-400">
-                <HiOutlineX className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-          <div className="p-6 space-y-5">
-            {/* Profile */}
-            <div className="flex items-center gap-4">
-              <div className={`w-16 h-16 rounded-2xl bg-linear-to-br ${getAvatarColor(customer.name)} flex items-center justify-center`}>
-                <span className="text-white font-black text-xl">{getInitials(customer.name)}</span>
-              </div>
-              <div>
-                <p className="text-xl font-black text-gray-900">{customer.name}</p>
-                <p className="text-sm text-gray-500">{customer.email}</p>
-              </div>
-            </div>
-
-            {/* Contact */}
-            <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Contact</p>
-              <div className="space-y-2">
-                {customer.phoneNumber && (
-                  <div className="flex items-center gap-3 text-sm"><HiOutlinePhone className="w-4 h-4 text-gray-400" /><span>{customer.phoneNumber}</span></div>
-                )}
-                {customer.whatsappNumber && (
-                  <div className="flex items-center gap-3 text-sm"><HiOutlinePhone className="w-4 h-4 text-green-500" /><span>{customer.whatsappNumber}</span></div>
-                )}
-                {customer.address && (
-                  <div className="flex items-center gap-3 text-sm"><HiOutlineLocationMarker className="w-4 h-4 text-gray-400" /><span>{customer.address}</span></div>
-                )}
-                {customer.city && (
-                  <div className="flex items-center gap-3 text-sm"><HiOutlineLocationMarker className="w-4 h-4 text-gray-400" /><span>{customer.city}</span></div>
-                )}
-              </div>
-            </div>
-
-            {/* Activity */}
-            {(customer.totalOrders > 0 || customer.totalSpent > 0) && (
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Activity</p>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-gray-50 rounded-xl p-3 text-center">
-                    <p className="text-2xl font-black text-gray-900">{customer.totalOrders}</p>
-                    <p className="text-xs text-gray-500">Total Orders</p>
-                  </div>
-                  <div className="bg-gray-50 rounded-xl p-3 text-center">
-                    <p className="text-2xl font-black text-amber-600">PKR {fmt(customer.totalSpent)}</p>
-                    <p className="text-xs text-gray-500">Total Spent</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Member since */}
-            {customer.createdAt && (
-              <p className="text-xs text-gray-400">Member since: {fmtDate(customer.createdAt)}</p>
-            )}
-
-            {/* Flag Reason */}
-            {customer.isFlagged && customer.flagReason && (
-              <div className="bg-red-50 border border-red-200 rounded-xl p-3">
-                <p className="text-xs font-bold text-red-700 mb-1">Flag Reason</p>
-                <p className="text-sm text-red-600">{customer.flagReason}</p>
-              </div>
-            )}
-
-            {/* Actions */}
-            {customer.status === 'pending' && (
-              <div className="border-t border-gray-100 pt-4 flex gap-3">
-                <button onClick={() => onApprove(customer)} disabled={processing}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm disabled:opacity-60">
-                  Approve
-                </button>
-                <button onClick={() => onReject(customer)} disabled={processing}
-                  className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-sm disabled:opacity-60">
-                  Reject
-                </button>
-              </div>
-            )}
-            {customer.status === 'approved' && !customer.isTrusted && !customer.isFlagged && (
-              <div className="border-t border-gray-100 pt-4 flex gap-3">
-                <button onClick={() => onTrust(customer)} disabled={processing}
-                  className="flex-1 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-600 text-white font-bold text-sm disabled:opacity-60">
-                  <HiOutlineShieldCheck className="w-4 h-4 inline mr-1" /> Mark Trusted
-                </button>
-                <button onClick={() => onFlag(customer)} disabled={processing}
-                  className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold text-sm disabled:opacity-60">
-                  <HiOutlineFlag className="w-4 h-4 inline mr-1" /> Flag Scam
-                </button>
-              </div>
-            )}
-          </div>
+    <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all">
+      <div className="flex items-start gap-3">
+        <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+          <span className="text-white font-black text-sm">{initials(customer.name)}</span>
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-black text-gray-900 truncate">{customer.name}</p>
+          <p className="text-xs text-gray-400 truncate">{customer.email}</p>
+          <p className="text-xs text-gray-400">{customer.phoneNumber}</p>
         </div>
       </div>
-
-      {/* Delete Confirmation Modal */}
-      <DeleteConfirmModal
-        open={showDeleteModal}
-        onClose={() => setShowDeleteModal(false)}
-        onConfirm={handleDeleteConfirm}
-        customer={customer}
-        loading={deleting}
-      />
-    </>
+      <div className="flex items-center gap-2 mt-3 flex-wrap">
+        <OrderPill count={customer.buyOrders}  type="buy" />
+        <OrderPill count={customer.sellOrders} type="sell" />
+        {customer.isTrusted && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+            <Ico d={ICONS.shield} className="w-3 h-3" /> Trusted
+          </span>
+        )}
+        {customer.isFlagged && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
+            <Ico d={ICONS.flag} className="w-3 h-3" /> Flagged
+          </span>
+        )}
+      </div>
+      <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-50">
+        <div className="text-xs text-gray-400">
+          <span className="font-bold text-gray-700">{customer.totalOrders ?? 0} orders</span>
+          {customer.totalSpent > 0 && <span className="ml-2">· PKR {fmt(customer.totalSpent)}</span>}
+        </div>
+        <button onClick={() => onView(customer)}
+          className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-amber-50 hover:text-amber-700 text-gray-500 text-xs font-bold transition">
+          <Ico d={ICONS.eye} className="w-3.5 h-3.5" /> View
+        </button>
+      </div>
+    </div>
   );
 }
 
 // ─── Main ─────────────────────────────────────────────────
 export default function AdminCustomers() {
-  const [customers, setCustomers] = useState([]);
-  const [pendingCustomers, setPendingCustomers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // We fetch ALL orders (approved + completed) to build a customer map
+  const [customers, setCustomers] = useState([]);   // derived from orders
+  const [loading, setLoading]     = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-  const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [processing, setProcessing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [flagModal, setFlagModal] = useState({ open: false, customer: null });
-  const [confirmDialog, setConfirmDialog] = useState({ open: false, action: '', customer: null });
-  const [showPendingOnly, setShowPendingOnly] = useState(false);
-  const [search, setSearch] = useState('');
-  const [toast, setToast] = useState({ msg: '', type: 'success' });
+  const [error, setError]         = useState('');
+
+  const [search, setSearch]       = useState('');
+  const [filterTrusted, setFilterTrusted] = useState('');    // '' | 'trusted' | 'flagged'
+
+  const [drawerCustomer, setDrawerCustomer] = useState(null);
+  const [drawerOpen, setDrawerOpen]         = useState(false);
+  const [processing, setProcessing]         = useState(false);
+  const [deleting, setDeleting]             = useState(false);
+  const [flagModal, setFlagModal]           = useState({ open: false, customer: null });
+  const [toast, setToast]                   = useState({ msg: '', type: 'success' });
 
   const showToast = (msg, type = 'success') => setToast({ msg, type });
 
-  const fetchCustomers = useCallback(async (isRefresh = false) => {
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+  useEffect(() => {
+    const h = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', h);
+    return () => window.removeEventListener('resize', h);
+  }, []);
+
+  // ── Build customer list from orders ────────────────────
+  // We fetch orders with status approved & completed, then group by customer.
+  const buildCustomers = useCallback(async (isRefresh = false) => {
     setError('');
     isRefresh ? setRefreshing(true) : setLoading(true);
     try {
-      const [allRes, pendingRes] = await Promise.all([
-        adminAPI.getAllCustomers(),
-        adminAPI.getPendingCustomers(),
+      // Fetch approved and completed orders (all pages — use large limit)
+      const [approvedRes, completedRes] = await Promise.all([
+        adminAPI.getOrders({ status: 'approved',  limit: 500 }),
+        adminAPI.getOrders({ status: 'completed', limit: 500 }),
       ]);
-      setCustomers(allRes.data?.customers || []);
-      setPendingCustomers(pendingRes.data?.customers || []);
+
+      const allOrders = [
+        ...(approvedRes.data?.orders  || []),
+        ...(completedRes.data?.orders || []),
+      ];
+
+      // Group orders by customer id
+      const customerMap = new Map();
+
+      allOrders.forEach((order) => {
+        const cust = order.customerId;
+        if (!cust || !cust._id) return;
+        const id = cust._id;
+
+        if (!customerMap.has(id)) {
+  // Extract per-shop trust/flag from shopRelations
+  let isTrusted = false;
+  let isFlagged = false;
+  let flagReason = null;
+  
+  if (cust.shopRelations && cust.shopRelations.length > 0) {
+    // Find the relation for this admin (adminId comes from the order)
+    const shopRelation = cust.shopRelations.find(r => r.adminId?.toString() === order.adminId?._id?.toString() || r.adminId?.toString() === order.adminId?.toString());
+    if (shopRelation) {
+      isTrusted = shopRelation.isTrusted || false;
+      isFlagged = shopRelation.isFlagged || false;
+      flagReason = shopRelation.flagReason || null;
+    }
+  }
+  
+  customerMap.set(id, {
+    _id:            id,
+    name:           cust.name           || '—',
+    email:          cust.email          || '',
+    phoneNumber:    cust.phoneNumber    || '',
+    whatsappNumber: cust.whatsappNumber || '',
+    isTrusted:      isTrusted,
+    isFlagged:      isFlagged,
+    flagReason:     flagReason,
+    createdAt:      cust.createdAt      || null,
+    address:        cust.address        || '',
+    city:           cust.city           || '',
+    totalOrders:    0,
+    buyOrders:      0,
+    sellOrders:     0,
+    totalSpent:     0,
+    lastOrderDate:  null,
+  });
+}
+
+        const entry = customerMap.get(id);
+        entry.totalOrders += 1;
+        if (order.orderType === 'buy')  entry.buyOrders  += 1;
+        if (order.orderType === 'sell') entry.sellOrders += 1;
+        entry.totalSpent += order.finalizedAmount || order.totalAmount || 0;
+
+        const orderDate = order.createdAt ? new Date(order.createdAt) : null;
+        if (orderDate && (!entry.lastOrderDate || orderDate > new Date(entry.lastOrderDate))) {
+          entry.lastOrderDate = order.createdAt;
+        }
+      });
+
+      // Convert to array, sort by most orders
+      const list = Array.from(customerMap.values()).sort((a, b) => b.totalOrders - a.totalOrders);
+      setCustomers(list);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load customers');
+      setError(err.response?.data?.message || 'Failed to load customer data.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
+  useEffect(() => { buildCustomers(); }, [buildCustomers]);
 
-  const handleApprove = async (customer) => {
-    setProcessing(true);
-    try {
-      const res = await adminAPI.approveCustomer(customer._id);
-      showToast(`${customer.name} approved`);
-      fetchCustomers(true);
-      setSelectedCustomer(null);
-      if (res.data?.whatsappLink) window.open(res.data.whatsappLink, '_blank');
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to approve', 'error');
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  const handleReject = async (customer) => {
-    setProcessing(true);
-    try {
-      await adminAPI.rejectCustomer(customer._id, { reason: 'Registration rejected by shop' });
-      showToast(`${customer.name} rejected`);
-      fetchCustomers(true);
-      setSelectedCustomer(null);
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to reject', 'error');
-    } finally {
-      setProcessing(false);
-      setConfirmDialog({ open: false, action: '', customer: null });
-    }
-  };
-
+  // ── Actions ────────────────────────────────────────────
   const handleTrust = async (customer) => {
     setProcessing(true);
     try {
       await adminAPI.trustCustomer(customer._id);
       showToast(`${customer.name} marked as trusted`);
-      fetchCustomers(true);
-      setSelectedCustomer(null);
+      // Update local state
+      setCustomers((prev) =>
+        prev.map((c) => c._id === customer._id ? { ...c, isTrusted: true, isFlagged: false, flagReason: null } : c)
+      );
+      setDrawerCustomer((prev) => prev ? { ...prev, isTrusted: true, isFlagged: false, flagReason: null } : prev);
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to mark trusted', 'error');
     } finally {
       setProcessing(false);
-      setConfirmDialog({ open: false, action: '', customer: null });
     }
   };
 
@@ -370,41 +499,57 @@ export default function AdminCustomers() {
     try {
       await adminAPI.flagCustomer(customerId, { reason });
       showToast('Customer flagged as scam');
-      fetchCustomers(true);
+      setCustomers((prev) =>
+        prev.map((c) => c._id === customerId ? { ...c, isFlagged: true, isTrusted: false, flagReason: reason } : c)
+      );
+      setDrawerCustomer((prev) => prev ? { ...prev, isFlagged: true, isTrusted: false, flagReason: reason } : prev);
       setFlagModal({ open: false, customer: null });
-      setSelectedCustomer(null);
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to flag customer', 'error');
     } finally {
       setProcessing(false);
     }
   };
-const handleDeleteCustomer = async (customerId) => {
-  setDeleting(true);
-  try {
-    await adminAPI.deleteCustomer(customerId);
-    showToast(`Customer deleted successfully`);
-    await fetchCustomers(true);
-    setSelectedCustomer(null);
-  } catch (err) {
-    showToast(err.response?.data?.message || 'Failed to delete customer', 'error');
-  } finally {
-    setDeleting(false);
-  }
-};
 
-  const displayList = showPendingOnly ? pendingCustomers : customers;
-  const filtered = displayList.filter((c) => {
-    if (!search) return true;
+  const handleDelete = async (customerId) => {
+    setDeleting(true);
+    try {
+      await adminAPI.deleteCustomer(customerId);
+      showToast('Customer deleted successfully');
+      setCustomers((prev) => prev.filter((c) => c._id !== customerId));
+      setDrawerOpen(false);
+      setDrawerCustomer(null);
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to delete customer', 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // ── Filter ────────────────────────────────────────────
+  const filtered = customers.filter((c) => {
+    if (filterTrusted === 'trusted' && !c.isTrusted)  return false;
+    if (filterTrusted === 'flagged' && !c.isFlagged)   return false;
+    if (!search.trim()) return true;
     const q = search.toLowerCase();
-    return c.name?.toLowerCase().includes(q) || c.email?.toLowerCase().includes(q) || c.phoneNumber?.includes(q);
+    return (
+      c.name?.toLowerCase().includes(q)  ||
+      c.email?.toLowerCase().includes(q) ||
+      c.phoneNumber?.includes(q)         ||
+      c.city?.toLowerCase().includes(q)
+    );
   });
 
-  const pendingCount = pendingCustomers.length;
-  const approvedCount = customers.filter((c) => c.status === 'approved').length;
-  const trustedCount = customers.filter((c) => c.isTrusted).length;
-  const flaggedCount = customers.filter((c) => c.isFlagged).length;
+  // ── Stats ─────────────────────────────────────────────
+  const stats = {
+    total:     customers.length,
+    trusted:   customers.filter((c) => c.isTrusted).length,
+    flagged:   customers.filter((c) => c.isFlagged).length,
+    buyOrders:  customers.reduce((s, c) => s + (c.buyOrders  || 0), 0),
+    sellOrders: customers.reduce((s, c) => s + (c.sellOrders || 0), 0),
+  };
 
+  // ── Guards ────────────────────────────────────────────
   if (loading) return (
     <div className="flex items-center justify-center min-h-96">
       <div className="relative w-12 h-12">
@@ -414,136 +559,233 @@ const handleDeleteCustomer = async (customerId) => {
     </div>
   );
 
+  if (error) return (
+    <div className="flex flex-col items-center justify-center min-h-96 gap-4 text-center">
+      <div className="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center text-red-400">
+        <Ico d={ICONS.alert} className="w-7 h-7" />
+      </div>
+      <div>
+        <p className="font-black text-gray-900 text-lg">Failed to load customers</p>
+        <p className="text-sm text-gray-500 mt-1">{error}</p>
+      </div>
+      <button onClick={() => buildCustomers()} className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition">
+        Try Again
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-6 pb-12 max-w-7xl mx-auto">
-      {/* Header */}
+
+      {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-gray-900">Customers</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Manage your shop customers</p>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Customers with approved or completed orders · {stats.total} unique
+          </p>
         </div>
-        <button onClick={() => fetchCustomers(true)} disabled={refreshing}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-sm font-semibold text-gray-700 shadow-sm transition disabled:opacity-50">
-          <HiOutlineRefresh className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Refreshing...' : 'Refresh'}
+        <button
+          onClick={() => buildCustomers(true)}
+          disabled={refreshing}
+          className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-sm font-semibold text-gray-700 shadow-sm transition disabled:opacity-50 self-start sm:self-auto"
+        >
+          <Ico d={ICONS.refresh} className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Refreshing…' : 'Refresh'}
         </button>
       </div>
 
-      {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm font-semibold">{error}</div>}
-
-      {/* Stats */}
+      {/* ── Stats strip ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { label: 'Pending Approval', count: pendingCount, color: 'text-yellow-700', bg: 'bg-yellow-50', border: 'border-yellow-200' },
-          { label: 'Approved', count: approvedCount, color: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
-          { label: 'Trusted', count: trustedCount, color: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
-          { label: 'Flagged', count: flaggedCount, color: 'text-red-700', bg: 'bg-red-50', border: 'border-red-200' },
-        ].map(({ label, count, color, bg, border }) => (
-          <div key={label} className={`rounded-2xl border ${border} ${bg} px-4 py-3 text-center`}>
-            <p className={`text-2xl font-black ${color}`}>{count}</p>
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mt-0.5">{label}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <div className="relative flex-1 min-w-50">
-          <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
-          <input type="text" value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, or phone..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
+        <div className="bg-white border border-gray-100 rounded-2xl px-4 py-3 text-center">
+          <p className="text-2xl font-black text-gray-900">{stats.total}</p>
+          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-0.5">Customers</p>
         </div>
-        <button onClick={() => setShowPendingOnly(!showPendingOnly)}
-          className={`px-4 py-2.5 rounded-xl text-sm font-bold transition ${showPendingOnly ? 'bg-amber-500 text-white' : 'bg-white border border-gray-200 text-gray-600 hover:border-amber-300'}`}>
-          {showPendingOnly ? 'All Customers' : `Pending (${pendingCount})`}
+        <div className="bg-blue-50 border border-blue-200 rounded-2xl px-4 py-3 text-center">
+          <p className="text-2xl font-black text-blue-700">{stats.buyOrders}</p>
+          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-0.5">Buy Orders</p>
+        </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-center">
+          <p className="text-2xl font-black text-amber-700">{stats.sellOrders}</p>
+          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-0.5">Sell Orders</p>
+        </div>
+        <button
+          onClick={() => setFilterTrusted(filterTrusted === 'flagged' ? '' : 'flagged')}
+          className={`rounded-2xl border px-4 py-3 text-center transition hover:shadow-sm
+            ${filterTrusted === 'flagged' ? 'bg-red-50 border-red-200 shadow-sm' : 'bg-white border-gray-100 hover:border-gray-200'}`}
+        >
+          <p className={`text-2xl font-black ${filterTrusted === 'flagged' ? 'text-red-700' : 'text-gray-900'}`}>{stats.flagged}</p>
+          <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-0.5">Flagged</p>
         </button>
       </div>
 
-      {/* Grid */}
+      {/* ── Filters ── */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+            <Ico d={ICONS.search} className="w-4 h-4" />
+          </span>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, email, phone, city…"
+            className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 placeholder-gray-300"
+          />
+        </div>
+        <select
+          value={filterTrusted}
+          onChange={(e) => setFilterTrusted(e.target.value)}
+          className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
+        >
+          <option value="">All Customers</option>
+          <option value="trusted">Trusted Only</option>
+          <option value="flagged">Flagged Only</option>
+        </select>
+        {(search || filterTrusted) && (
+          <button
+            onClick={() => { setSearch(''); setFilterTrusted(''); }}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-semibold text-gray-500 hover:bg-gray-50 transition"
+          >
+            <Ico d={ICONS.close} className="w-3.5 h-3.5" /> Clear
+          </button>
+        )}
+      </div>
+
+      {/* ── Content ── */}
       {filtered.length === 0 ? (
-        <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
-          <HiOutlineUsers className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-          <p className="font-bold text-gray-600">{showPendingOnly ? 'No pending customers' : 'No customers found'}</p>
+        <div className="text-center py-16 bg-white rounded-2xl border border-gray-100 shadow-sm">
+          <div className="w-16 h-16 rounded-3xl bg-gray-50 flex items-center justify-center mx-auto mb-4 text-gray-200 p-4">
+            <Ico d={ICONS.shop} className="w-full h-full" />
+          </div>
+          <p className="font-bold text-gray-600">
+            {search || filterTrusted ? 'No customers match your filters' : 'No customers yet'}
+          </p>
+          <p className="text-sm text-gray-400 mt-1">
+            {search || filterTrusted
+              ? 'Try adjusting your filters'
+              : 'Customers will appear here once their orders are approved or completed'}
+          </p>
+        </div>
+      ) : isMobile ? (
+        <div className="space-y-3">
+          {filtered.map((c) => (
+            <CustomerCard key={c._id} customer={c} onView={(x) => { setDrawerCustomer(x); setDrawerOpen(true); }} />
+          ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((customer) => (
-            <div key={customer._id} className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm hover:shadow-md transition-all">
-              <div className="flex items-start gap-3">
-                <div className={`w-12 h-12 rounded-xl bg-linear-to-br ${getAvatarColor(customer.name)} flex items-center justify-center shrink-0`}>
-                  <span className="text-white font-black text-sm">{getInitials(customer.name)}</span>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-black text-gray-900 truncate">{customer.name}</p>
-                    <StatusBadge status={customer.status} />
-                  </div>
-                  <p className="text-xs text-gray-400 truncate">{customer.email}</p>
-                  <p className="text-xs text-gray-400">{customer.phoneNumber}</p>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1 mt-3">
-                {customer.isTrusted && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-blue-50 text-blue-700 border border-blue-200">
-                    <HiOutlineShieldCheck className="w-3 h-3" /> Trusted
-                  </span>
-                )}
-                {customer.isFlagged && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black bg-red-50 text-red-700 border border-red-200">
-                    <HiOutlineFlag className="w-3 h-3" /> Flagged
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-50">
-                <div className="text-xs text-gray-400">
-                  <span>{customer.totalOrders || 0} orders</span>
-                  {customer.totalSpent > 0 && <span className="ml-2">· PKR {fmt(customer.totalSpent)}</span>}
-                </div>
-                <button onClick={() => setSelectedCustomer(customer)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-amber-50 hover:text-amber-700 text-gray-500 text-xs font-bold transition">
-                  <HiOutlineEye className="w-3.5 h-3.5" /> View
-                </button>
-              </div>
-            </div>
-          ))}
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 border-b border-gray-100">
+                <tr>
+                  {['Customer', 'Contact', 'Buy Orders', 'Sell Orders', 'Total Orders', 'Volume', 'Last Order', 'Actions'].map((h) => (
+                    <th key={h} className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((c, idx) => (
+                  <tr key={c._id} className={`hover:bg-gray-50/60 transition-colors border-b border-gray-50 ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/20'}`}>
+                    {/* Customer */}
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-9 h-9 rounded-xl bg-linear-to-br ${avatarColor(c.name)} flex items-center justify-center shrink-0`}>
+                          <span className="text-white font-black text-xs">{initials(c.name)}</span>
+                        </div>
+                        <div>
+                          <p className="font-black text-gray-900 text-sm">{c.name}</p>
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            {c.isTrusted && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-blue-50 text-blue-700 border border-blue-200">
+                                <Ico d={ICONS.shield} className="w-2.5 h-2.5" /> Trusted
+                              </span>
+                            )}
+                            {c.isFlagged && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-red-50 text-red-700 border border-red-200">
+                                <Ico d={ICONS.flag} className="w-2.5 h-2.5" /> Flagged
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    {/* Contact */}
+                    <td className="px-5 py-4">
+                      <p className="text-sm text-gray-700 font-medium">{c.phoneNumber || '—'}</p>
+                      {c.city && <p className="text-xs text-gray-400">{c.city}</p>}
+                    </td>
+                    {/* Buy Orders */}
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-1.5">
+                        <Ico d={ICONS.arrowDown} className="w-3.5 h-3.5 text-blue-500" />
+                        <span className="text-sm font-black text-blue-700">{c.buyOrders}</span>
+                      </div>
+                    </td>
+                    {/* Sell Orders */}
+                    <td className="px-5 py-4">
+                      <div className="flex items-center gap-1.5">
+                        <Ico d={ICONS.arrowUp} className="w-3.5 h-3.5 text-amber-500" />
+                        <span className="text-sm font-black text-amber-700">{c.sellOrders}</span>
+                      </div>
+                    </td>
+                    {/* Total */}
+                    <td className="px-5 py-4">
+                      <span className="text-sm font-black text-gray-900">{c.totalOrders}</span>
+                    </td>
+                    {/* Volume */}
+                    <td className="px-5 py-4">
+                      {c.totalSpent > 0
+                        ? <p className="text-sm font-bold text-amber-600 whitespace-nowrap">PKR {fmt(c.totalSpent)}</p>
+                        : <span className="text-gray-300">—</span>
+                      }
+                    </td>
+                    {/* Last Order */}
+                    <td className="px-5 py-4 text-xs text-gray-400 whitespace-nowrap">
+                      {fmtDate(c.lastOrderDate)}
+                    </td>
+                    {/* Actions */}
+                    <td className="px-5 py-4">
+                      <button
+                        onClick={() => { setDrawerCustomer(c); setDrawerOpen(true); }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-amber-50 hover:text-amber-700 text-gray-500 text-xs font-bold transition"
+                      >
+                        <Ico d={ICONS.eye} className="w-3.5 h-3.5" /> View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/50">
+            <p className="text-xs text-gray-400">
+              Showing {filtered.length} of {customers.length} customer{customers.length !== 1 ? 's' : ''}
+            </p>
+          </div>
         </div>
       )}
 
-      {/* Modals */}
-      <CustomerDetailModal
-        customer={selectedCustomer}
-        onClose={() => setSelectedCustomer(null)}
-        onApprove={handleApprove}
-        onReject={(c) => setConfirmDialog({ open: true, action: 'reject', customer: c })}
-        onTrust={(c) => setConfirmDialog({ open: true, action: 'trust', customer: c })}
+      {/* ── Customer Drawer ── */}
+      <CustomerDrawer
+        open={drawerOpen}
+        customer={drawerCustomer}
+        onClose={() => { setDrawerOpen(false); setDrawerCustomer(null); }}
+        onTrust={handleTrust}
         onFlag={(c) => setFlagModal({ open: true, customer: c })}
-        onDelete={handleDeleteCustomer}
+        onDelete={handleDelete}
         processing={processing}
         deleting={deleting}
       />
+
+      {/* ── Flag Modal ── */}
       <FlagModal
         open={flagModal.open}
         onClose={() => setFlagModal({ open: false, customer: null })}
         onConfirm={(reason) => handleFlag(flagModal.customer?._id, reason)}
         loading={processing}
       />
-      <ConfirmDialog
-        open={confirmDialog.open}
-        title={confirmDialog.action === 'reject' ? 'Reject Customer' : 'Mark as Trusted'}
-        message={
-          confirmDialog.action === 'reject'
-            ? `Reject ${confirmDialog.customer?.name}'s registration?`
-            : `${confirmDialog.customer?.name} will auto-approve all future orders.`
-        }
-        onConfirm={() => {
-          if (confirmDialog.action === 'reject') handleReject(confirmDialog.customer);
-          if (confirmDialog.action === 'trust') handleTrust(confirmDialog.customer);
-        }}
-        onCancel={() => setConfirmDialog({ open: false, action: '', customer: null })}
-        loading={processing}
-        confirmClass={confirmDialog.action === 'reject' ? 'bg-red-500 hover:bg-red-600' : 'bg-blue-500 hover:bg-blue-600'}
-      />
+
       <Toast msg={toast.msg} type={toast.type} onClose={() => setToast({ msg: '', type: 'success' })} />
     </div>
   );

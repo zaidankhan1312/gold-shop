@@ -20,19 +20,6 @@ const customerSchema = new mongoose.Schema(
     address: { type: String, default: null },
     city: { type: String, default: null },
     profilePicture: { type: String, default: null },
-    isActive: { type: Boolean, default: false }, // Requires admin approval
-    status: {
-      type: String,
-      enum: ["pending", "approved", "rejected"],
-      default: "pending",
-    },
-    // Which admin approved this customer
-    approvedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Admin",
-      default: null,
-    },
-    approvedAt: { type: Date, default: null },
 
     // Trust system — admin can mark customers
     isTrusted: { type: Boolean, default: false }, // Trusted = skip approval for future orders
@@ -43,6 +30,15 @@ const customerSchema = new mongoose.Schema(
       default: null,
     },
     flagReason: { type: String, default: null },
+
+    // NEW: Per-shop trust/flag status - each admin has their own entry
+    shopRelations: [{
+      adminId: { type: mongoose.Schema.Types.ObjectId, ref: "Admin", required: true },
+      isTrusted: { type: Boolean, default: false },
+      isFlagged: { type: Boolean, default: false },
+      flaggedBy: { type: mongoose.Schema.Types.ObjectId, ref: "Admin", default: null },
+      flagReason: { type: String, default: null },
+    }],
 
     // Relationship — which admin's shop this customer primarily deals with
     primaryAdminId: {
@@ -55,8 +51,8 @@ const customerSchema = new mongoose.Schema(
     totalOrders: { type: Number, default: 0 },
     totalSpent: { type: Number, default: 0 },
     // Password reset
-  resetPasswordToken:   { type: String, default: undefined },
-  resetPasswordExpires: { type: Date,   default: undefined },
+    resetPasswordToken:   { type: String, default: undefined },
+    resetPasswordExpires: { type: Date,   default: undefined },
 
   },
   { timestamps: true },

@@ -289,6 +289,107 @@ export const updateSilverPriceDifference = async (req, res) => {
   }
 };
 
+// ── LIVE PRICE STREAM (SSE) ───────────────────────────────────────────────────
+// Browser connects once → server pushes fresh prices every 30s automatically.
+// No page refresh needed. Works with your existing fetchAllPrices cache.
+
+export const getLivePriceStream = async (req, res) => {
+  res.setHeader('Content-Type',                'text/event-stream');
+  res.setHeader('Cache-Control',               'no-cache');
+  res.setHeader('Connection',                  'keep-alive');
+  res.setHeader('Access-Control-Allow-Origin', process.env.FRONTEND_URL || '*');
+  res.flushHeaders();
+
+  // ADD THIS LINE – kicks the browser into connected state
+  res.write(':ok\n\n');
+
+  if (res.socket) {
+    res.socket.setNoDelay(true);
+    res.socket.setTimeout(0);
+  }
+
+  const sa = await SuperAdmin.findById(req.user.id).lean();
+
+  const sendPrices = async () => {
+    try {
+      const [livePrices, latestSilverDoc] = await Promise.all([
+        fetchAllPrices(),                                                     // instant — already cached
+        Price.findOne({ type: 'silver' }).sort({ createdAt: -1 }).lean(),
+      ]);
+
+      const basePKR_gold   = livePrices.gold.pricePerTolaPKR;
+      const base2385       = livePrices.gold.price2385PerTolaPKR
+        ?? Math.round(basePKR_gold * (23.85 / 24) * 100) / 100;
+      const basePKR_silver = livePrices.silver.pricePerTolaPKR;
+
+      const silverSellDiff = latestSilverDoc?.diff_silver     ?? 0;
+      const silverBuyDiff  = latestSilverDoc?.buy_diff_silver ?? 0;
+
+      const payload = {
+        gold: {
+          priceUSD:              livePrices.gold.priceUSD,
+          basePricePerTolaPKR:   basePKR_gold,
+          base2385PerTolaPKR:    base2385,
+          myPrice_24k:           applyPriceDifference(basePKR_gold, sa.diff_24k       ?? 0),
+          myPrice_2385k:         applyPriceDifference(base2385,     sa.diff_2385k     ?? 0),
+          myBuyPrice_24k:        applyPriceDifference(basePKR_gold, sa.buy_diff_24k   ?? 0),
+          myBuyPrice_2385k:      applyPriceDifference(base2385,     sa.buy_diff_2385k ?? 0),
+          diff_24k:              sa.diff_24k       ?? 0,
+          diff_2385k:            sa.diff_2385k     ?? 0,
+          buy_diff_24k:          sa.buy_diff_24k   ?? 0,
+          buy_diff_2385k:        sa.buy_diff_2385k ?? 0,
+        },
+        silver: {
+          priceUSD:            livePrices.silver.priceUSD,
+          basePricePerTolaPKR: basePKR_silver,
+          myPrice:             applyPriceDifference(basePKR_silver, silverSellDiff),
+          myBuyPrice:          applyPriceDifference(basePKR_silver, silverBuyDiff),
+          diff_silver:         silverSellDiff,
+          buy_diff_silver:     silverBuyDiff,
+        },
+        currencies: {
+          live:     livePrices.currencies,
+          adjusted: Object.fromEntries(
+            Object.entries(livePrices.currencies).map(([code, data]) => {
+              const sellDiff = sa.currencyDiff?.[code]    ?? 0;
+              const buyDiff  = sa.currencyBuyDiff?.[code] ?? 0;
+              return [code, {
+                ...data,
+                difference:     sellDiff,
+                buy_difference: buyDiff,
+                adjustedRate:   data.rate + sellDiff,
+                buyRate:        data.rate + buyDiff,
+              }];
+            })
+          ),
+        },
+        timestamp: livePrices.timestamp,
+      };
+
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    } catch (err) {
+      res.write(`data: ${JSON.stringify({ error: 'Price feed temporarily unavailable' })}\n\n`);
+    }
+  };
+
+  // Send immediately on connect
+  await sendPrices();
+
+  // Then push every 30 seconds
+  const interval = setInterval(sendPrices, 30_000);
+
+  // Heartbeat every 20s to keep connection alive through proxies/load balancers
+  const heartbeat = setInterval(() => {
+    res.write(': heartbeat\n\n');
+  }, 20_000);
+
+  // Clean up when browser disconnects (tab closed, navigation, logout)
+  req.on('close', () => {
+    clearInterval(interval);
+    clearInterval(heartbeat);
+  });
+};
+
 // ── ALL PRICES ─────────────────────────────────────────────────────────────────
 export const getAllPrices = async (req, res) => {
   try {
@@ -1047,11 +1148,17 @@ export const flagCustomerForSA = async (req, res) => {
 export const createAdmin = async (req, res) => {
   try {
     const { name, email, password, shopName, phoneNumber, whatsappNumber, address, city } = req.body;
-    const exists = await Admin.findOne({ email });
-    if (exists) return res.status(400).json({ message: 'Admin already exists with this email.' });
-
-    const admin = await Admin.create({
-      name, email, password, shopName,
+   const emailLower = email.toLowerCase().trim();
+const [existsInAdmin, existsInSuperAdmin, existsInCustomer] = await Promise.all([
+  Admin.findOne({ email: emailLower }),
+  SuperAdmin.findOne({ email: emailLower }),
+  Customer.findOne({ email: emailLower }),
+]);
+if (existsInAdmin || existsInSuperAdmin || existsInCustomer) {
+  return res.status(400).json({ message: 'An account with this email already exists.' });
+}
+   const admin = await Admin.create({
+  name, email: emailLower, password, shopName,
       phoneNumber:    phoneNumber    || null,
       whatsappNumber: whatsappNumber || phoneNumber || null,
       address:        address        || null,

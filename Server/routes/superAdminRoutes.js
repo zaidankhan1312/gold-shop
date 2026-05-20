@@ -8,6 +8,7 @@ import { uploadLimiter } from '../middleware/rateLimit.js';
 import { validateCreateAdmin } from '../middleware/validate.js';
 
 import {
+  getLivePriceStream,
   getDashboard,
   updatePriceDifference,
   updateSilverPriceDifference,
@@ -40,12 +41,26 @@ import {
 
 const router = express.Router();
 
+router.get(
+  '/prices/stream',
+  protect,
+  superAdminOnly,
+  (req, res, next) => {
+    // Prevent reverse proxies from buffering
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('Cache-Control', 'no-transform');
+    next();
+  },
+  getLivePriceStream
+);
+
 router.use(protect, superAdminOnly);
 
 // ── Dashboard ─────────────────────────────────────
 router.get('/dashboard', getDashboard);
 
 // ── Price Management ──────────────────────────────
+
 router.get('/all-prices', getAllPrices);
 router.put('/price-difference', updatePriceDifference);
 router.put('/silver-price-difference', updateSilverPriceDifference);

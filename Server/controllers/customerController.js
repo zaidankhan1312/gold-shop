@@ -22,15 +22,22 @@ export const register = async (req, res) => {
   try {
     const { name, email, password, phoneNumber, whatsappNumber, address, city } = req.body;
 
-    const existingCustomer = await Customer.findOne({ email });
-    if (existingCustomer) return res.status(400).json({ message: 'Email already registered' });
+   const emailLower = email.toLowerCase().trim();
+const [existingCustomer, existingAdmin, existingSuperAdmin] = await Promise.all([
+  Customer.findOne({ email: emailLower }),
+  Admin.findOne({ email: emailLower }),
+  SuperAdmin.findOne({ email: emailLower }),
+]);
+if (existingCustomer || existingAdmin || existingSuperAdmin) {
+  return res.status(400).json({ message: 'An account with this email already exists.' });
+}
 
-    const customer = await Customer.create({
-      name, email, password, phoneNumber,
-      whatsappNumber: whatsappNumber || phoneNumber,
-      address: address || null,
-      city:    city    || null,
-    });
+  const customer = await Customer.create({
+  name, email: emailLower, password, phoneNumber,
+  whatsappNumber: whatsappNumber || phoneNumber,
+  address: address || null,
+  city:    city    || null,
+});
 
     try {
       const admins = await Admin.find({ isActive: true });

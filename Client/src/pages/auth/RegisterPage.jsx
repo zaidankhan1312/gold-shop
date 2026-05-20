@@ -1,5 +1,5 @@
 // pages/auth/RegisterPage.jsx
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { registerCustomer } from '../../services/customerApi';
 
@@ -9,6 +9,78 @@ const CITIES = [
   'Hyderabad', 'Bahawalpur', 'Sargodha', 'Abbottabad', 'Other',
 ];
 
+// ── Toast ─────────────────────────────────────────────────
+let _toastId = 0;
+
+function Toast({ toasts, removeToast }) {
+  return (
+    <div className="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none">
+      {toasts.map((t) => (
+        <div
+          key={t.id}
+          className="pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl text-sm font-medium shadow-2xl"
+          style={{
+            background: t.type === 'error'
+              ? 'linear-gradient(135deg, #1a0a0a, #120606)'
+              : 'linear-gradient(135deg, #0a1a0a, #060c06)',
+            border: t.type === 'error'
+              ? '1px solid rgba(239,68,68,0.35)'
+              : '1px solid rgba(74,222,128,0.35)',
+            color: t.type === 'error' ? '#f87171' : '#4ade80',
+            maxWidth: '340px',
+            animation: 'toastIn 0.25s ease',
+          }}
+        >
+          {/* Icon */}
+          <span className="shrink-0 mt-0.5">
+            {t.type === 'error' ? (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            )}
+          </span>
+          <span className="flex-1 leading-snug">{t.message}</span>
+          <button
+            onClick={() => removeToast(t.id)}
+            className="shrink-0 opacity-50 hover:opacity-100 transition-opacity mt-0.5"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      ))}
+      <style>{`
+        @keyframes toastIn {
+          from { opacity: 0; transform: translateX(12px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function useToast() {
+  const [toasts, setToasts] = useState([]);
+
+  const addToast = useCallback((message, type = 'error', duration = 4000) => {
+    const id = ++_toastId;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), duration);
+  }, []);
+
+  const removeToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  return { toasts, addToast, removeToast };
+}
+
+// ── Shared field components ───────────────────────────────
 const Field = ({ label, error, children }) => (
   <div className="flex flex-col gap-1.5">
     <label className="text-xs font-semibold uppercase tracking-widest text-[#8a7040]">{label}</label>
@@ -27,6 +99,8 @@ const inputFocusStyle = { borderColor: 'rgba(201,168,76,0.45)' };
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const { toasts, addToast, removeToast } = useToast();
+
   const [form, setForm] = useState({
     name: '', email: '', password: '', confirmPassword: '',
     phoneNumber: '', whatsappNumber: '', address: '', city: '',
@@ -34,7 +108,6 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [serverError, setServerError] = useState('');
   const [sameAsPhone, setSameAsPhone] = useState(true);
   const [focused, setFocused] = useState('');
 
@@ -44,7 +117,6 @@ export default function RegisterPage() {
   const set = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: e.target.value }));
     setErrors((er) => ({ ...er, [k]: '' }));
-    if (serverError) setServerError('');
   };
 
   // Phone: digits only, max 11 chars (e.g. 03001234567)
@@ -52,7 +124,6 @@ export default function RegisterPage() {
     const digits = e.target.value.replace(/\D/g, '').slice(0, 11);
     setForm((f) => ({ ...f, phoneNumber: digits }));
     setErrors((er) => ({ ...er, phoneNumber: '' }));
-    if (serverError) setServerError('');
   };
 
   // WhatsApp: fixed +92 prefix shown in UI, store full number in form
@@ -61,14 +132,8 @@ export default function RegisterPage() {
     setWhatsappDigits(digits);
     setForm((f) => ({ ...f, whatsappNumber: '+92' + digits }));
     setErrors((er) => ({ ...er, whatsappNumber: '' }));
-    if (serverError) setServerError('');
   };
 
-  // Matches backend validateRegister + Customer model exactly:
-  // - name: 2–100 chars (required)
-  // - email: valid format (required)
-  // - password: min 8 chars (Customer model minlength: 8)
-  // - phoneNumber: must start with +92 or 0, then exactly 10 digits
   const validate = () => {
     const e = {};
     const name = form.name.trim();
@@ -85,13 +150,11 @@ export default function RegisterPage() {
     if (!form.confirmPassword) e.confirmPassword = 'Please confirm your password';
     else if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match';
 
-    // Phone: digits only, must be 11 chars starting with 0
     const phone = form.phoneNumber;
     if (!phone) e.phoneNumber = 'Phone number is required';
     else if (!/^0[0-9]{10}$/.test(phone))
       e.phoneNumber = 'Must be 11 digits starting with 0 (e.g. 03001234567)';
 
-    // WhatsApp: stored as +92 + 10 digits, validate the 10 digit part
     if (!sameAsPhone) {
       if (whatsappDigits.length === 0) e.whatsappNumber = 'WhatsApp number is required';
       else if (whatsappDigits.length < 10) e.whatsappNumber = `Enter ${10 - whatsappDigits.length} more digit${10 - whatsappDigits.length !== 1 ? 's' : ''}`;
@@ -104,18 +167,23 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = validate();
-    if (Object.keys(errs).length) return setErrors(errs);
+    if (Object.keys(errs).length) {
+      setErrors(errs);
+      // Show first validation error as toast
+      const firstError = Object.values(errs)[0];
+      addToast(firstError, 'error');
+      return;
+    }
     setLoading(true);
-    setServerError('');
     try {
       await registerCustomer({
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
         password: form.password,
-        phoneNumber: form.phoneNumber,           // already clean digits e.g. 03001234567
+        phoneNumber: form.phoneNumber,
         whatsappNumber: sameAsPhone
-          ? form.phoneNumber                     // use phone as-is
-          : form.whatsappNumber,                 // already +92XXXXXXXXXX from handleWhatsappChange
+          ? form.phoneNumber
+          : form.whatsappNumber,
         address: form.address.trim() || undefined,
         city: form.city || undefined,
       });
@@ -126,7 +194,6 @@ export default function RegisterPage() {
       if (data?.errors?.length) {
         const fieldErrs = {};
         data.errors.forEach(({ field, message }) => {
-          // map backend field names to our form keys
           const key = field === 'phoneNumber' ? 'phoneNumber'
             : field === 'email' ? 'email'
             : field === 'password' ? 'password'
@@ -134,48 +201,53 @@ export default function RegisterPage() {
             : null;
           if (key) fieldErrs[key] = message;
         });
-        if (Object.keys(fieldErrs).length) return setErrors(fieldErrs);
+        if (Object.keys(fieldErrs).length) {
+          setErrors(fieldErrs);
+          addToast(Object.values(fieldErrs)[0], 'error');
+          return;
+        }
       }
-      setServerError(data?.message || 'Registration failed. Please try again.');
+      addToast(data?.message || 'Registration failed. Please try again.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   // ── Success screen ────────────────────────────────────────
-if (success) {
-  return (
-    <div className="min-h-screen flex items-center justify-center px-4"
-      style={{ background: 'linear-gradient(160deg, #080503 0%, #0d0a05 50%, #080503 100%)' }}>
-      <GoldNoise />
-      <div className="relative z-10 text-center max-w-md">
-        <div className="w-20 h-20 mx-auto mb-6 rounded-full flex items-center justify-center"
-          style={{ background: 'linear-gradient(135deg, rgba(201,168,76,0.2), rgba(201,168,76,0.05))', border: '1px solid rgba(201,168,76,0.3)' }}>
-          <svg className="w-9 h-9 text-[#c9a84c]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
+  if (success) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4"
+        style={{ background: 'linear-gradient(160deg, #080503 0%, #0d0a05 50%, #080503 100%)' }}>
+        <GoldNoise />
+        <div className="relative z-10 text-center max-w-md">
+          <div className="w-20 h-20 mx-auto mb-6 rounded-full flex items-center justify-center"
+            style={{ background: 'linear-gradient(135deg, rgba(201,168,76,0.2), rgba(201,168,76,0.05))', border: '1px solid rgba(201,168,76,0.3)' }}>
+            <svg className="w-9 h-9 text-[#c9a84c]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <h2 className="text-3xl font-bold text-white mb-3" style={{ fontFamily: '"Playfair Display", serif' }}>
+            Registration Successful!
+          </h2>
+          <p className="text-[#6b6040] leading-relaxed mb-8">
+            Your account has been created and is ready to use. You can now log in and start browsing shops.
+          </p>
+          <button onClick={() => navigate('/login')}
+            className="w-full py-3 rounded-lg font-semibold text-sm transition-all duration-200 hover:opacity-90 active:scale-95"
+            style={{ background: 'linear-gradient(135deg, #c9a84c, #8b6914)', color: '#0a0804' }}>
+            Go to Login
+          </button>
         </div>
-        <h2 className="text-3xl font-bold text-white mb-3" style={{ fontFamily: '"Playfair Display", serif' }}>
-          Registration Successful!
-        </h2>
-        <p className="text-[#6b6040] leading-relaxed mb-8">
-          Your account has been created and is ready to use. You can now log in and start browsing shops.
-        </p>
-        <button onClick={() => navigate('/login')}
-          className="w-full py-3 rounded-lg font-semibold text-sm transition-all duration-200 hover:opacity-90 active:scale-95"
-          style={{ background: 'linear-gradient(135deg, #c9a84c, #8b6914)', color: '#0a0804' }}>
-          Go to Login
-        </button>
       </div>
-    </div>
-  );
-}
+    );
+  }
 
   // ── Form ──────────────────────────────────────────────────
   return (
     <div className="min-h-screen flex flex-col"
       style={{ background: 'linear-gradient(160deg, #080503 0%, #0d0a05 50%, #080503 100%)' }}>
       <GoldNoise />
+      <Toast toasts={toasts} removeToast={removeToast} />
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&display=swap');`}</style>
 
       {/* Top bar */}
@@ -185,7 +257,7 @@ if (success) {
             style={{ background: 'linear-gradient(135deg, #c9a84c, #8b6914)' }}>
             <span className="text-[#0a0804] font-black text-sm" style={{ fontFamily: '"Playfair Display", serif' }}>G</span>
           </div>
-          <span className="text-[#c9a84c] font-semibold text-sm tracking-wide hidden sm:block">Gold Market</span>
+          <span className="text-[#c9a84c] font-semibold text-sm tracking-wide hidden sm:block">GOLDKING</span>
         </Link>
         <Link to="/login" className="text-[#6b6040] hover:text-[#c9a84c] text-sm transition-colors duration-200">
           Already registered? <span className="text-[#c9a84c] font-semibold">Sign in →</span>
@@ -221,13 +293,6 @@ if (success) {
             <div className="h-px" style={{ background: 'linear-gradient(to right, transparent, #c9a84c 30%, #c9a84c 70%, transparent)' }} />
 
             <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5">
-              {/* Server error */}
-              {serverError && (
-                <div className="p-3 rounded-lg text-red-400 text-sm"
-                  style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}>
-                  {serverError}
-                </div>
-              )}
 
               {/* Section: Personal */}
               <SectionLabel>Personal Information</SectionLabel>
@@ -312,7 +377,6 @@ if (success) {
                     className="flex rounded-lg overflow-hidden"
                     style={{ border: `1px solid ${focused === 'whatsappNumber' ? 'rgba(201,168,76,0.45)' : 'rgba(201,168,76,0.15)'}`, transition: 'border-color 0.2s' }}
                   >
-                    {/* Fixed +92 prefix */}
                     <span
                       className="flex items-center px-3 text-sm font-semibold shrink-0 select-none"
                       style={{ background: 'rgba(201,168,76,0.1)', color: '#c9a84c', borderRight: '1px solid rgba(201,168,76,0.15)' }}
@@ -374,7 +438,6 @@ if (success) {
                     </>
                   ) : 'Create Account'}
                 </button>
-               
               </div>
             </form>
           </div>

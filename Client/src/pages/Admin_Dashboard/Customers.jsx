@@ -138,7 +138,7 @@ function CustomerDrawer({ customer, open, onClose, onApprove, onReject, onTrust,
         )}
         <div className="flex-1 min-w-0">
           <p className="text-[10px] text-gray-400 font-medium uppercase tracking-wide">{label}</p>
-          <p className={`text-sm font-semibold mt-0.5 break-words ${accent ?? 'text-gray-800'}`}>{value}</p>
+          <p className={`text-sm font-semibold mt-0.5 wrap-break-word ${accent ?? 'text-gray-800'}`}>{value}</p>
         </div>
       </div>
     ) : null;
@@ -170,7 +170,7 @@ function CustomerDrawer({ customer, open, onClose, onApprove, onReject, onTrust,
           <div className="flex-1 overflow-y-auto p-6 space-y-5">
             {/* Avatar + name */}
             <div className="flex items-center gap-4">
-              <div className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+              <div className={`w-16 h-16 rounded-2xl bg-linear-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
                 <span className="text-white font-black text-xl">{initials(customer.name)}</span>
               </div>
               <div className="min-w-0">
@@ -326,7 +326,7 @@ function CustomerCard({ customer, onView }) {
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all">
       <div className="flex items-start gap-3">
-        <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
+        <div className={`w-11 h-11 rounded-xl bg-linear-to-br ${avatarColor(customer.name)} flex items-center justify-center shrink-0`}>
           <span className="text-white font-black text-sm">{initials(customer.name)}</span>
         </div>
         <div className="flex-1 min-w-0">

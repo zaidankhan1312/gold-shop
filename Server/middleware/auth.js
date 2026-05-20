@@ -8,32 +8,41 @@ import Customer from '../models/Customer.js';
 
 export const protect = async (req, res, next) => {
   let token;
+
+  // Standard Bearer token from Authorization header
   if (req.headers.authorization?.startsWith('Bearer')) {
-    try {
-      token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    token = req.headers.authorization.split(' ')[1];
+  }
+  // SSE connections can't send headers — accept token via query param
+  else if (req.query.token) {
+    token = req.query.token;
+  }
 
-      let user;
-      if (decoded.role === 'super_admin') {
-        user = await SuperAdmin.findById(decoded.id).select('-password');
-      } else if (decoded.role === 'admin') {
-        user = await Admin.findById(decoded.id).select('-password');
-      } else if (decoded.role === 'customer') {
-        user = await Customer.findById(decoded.id).select('-password');
-      }
-
-      if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
-      if (user.isActive === false && decoded.role !== 'customer') {
-        return res.status(401).json({ message: 'Account is deactivated. Contact super admin.' });
-      }
-
-      req.user = { id: user._id, role: decoded.role, ...user.toObject() };
-      next();
-    } catch (error) {
-      return res.status(401).json({ message: 'Not authorized, token failed' });
-    }
-  } else {
+  if (!token) {
     return res.status(401).json({ message: 'Not authorized, no token' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    let user;
+    if (decoded.role === 'super_admin') {
+      user = await SuperAdmin.findById(decoded.id).select('-password');
+    } else if (decoded.role === 'admin') {
+      user = await Admin.findById(decoded.id).select('-password');
+    } else if (decoded.role === 'customer') {
+      user = await Customer.findById(decoded.id).select('-password');
+    }
+
+    if (!user) return res.status(401).json({ message: 'Not authorized, user not found' });
+    if (user.isActive === false && decoded.role !== 'customer') {
+      return res.status(401).json({ message: 'Account is deactivated. Contact super admin.' });
+    }
+
+    req.user = { id: user._id, role: decoded.role, ...user.toObject() };
+    next();
+  } catch (error) {
+    return res.status(401).json({ message: 'Not authorized, token failed' });
   }
 };
 

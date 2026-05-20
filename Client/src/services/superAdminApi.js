@@ -105,3 +105,17 @@ export const trustCustomerForSA = (id) =>
 
 export const flagCustomerForSA = (id, data) =>
   api.put(`/super-admin/customers/${id}/flag`, data);
+
+// ─── Live Price Stream (SSE) ──────────────────────────────
+
+export const createLivePriceStream = () => {
+  const base = import.meta.env.VITE_API_URL || '/api';
+
+  // Get token from localStorage
+  const token = localStorage.getItem('goldchain_token');
+
+  // Pass token in query string
+  return new EventSource(
+    `${base}/super-admin/prices/stream?token=${token}`
+  );
+};

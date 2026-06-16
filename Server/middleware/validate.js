@@ -49,7 +49,7 @@ export const validateOrder = [
   body('metalType').isIn(['gold', 'silver', 'currency']).withMessage('Metal type must be gold, silver, or currency'),
   body('carat').isIn(['24k', '23.85k']).withMessage('Carat must be 24k or 23.85k'),
   body('quantity').isFloat({ min: 0.001 }).withMessage('Quantity must be a positive number'),
-  body('unit').isIn(['tola', 'gram', 'USD', 'SAR', 'AED', 'EUR', 'GBP']).withMessage('Unit must be tola, gram, or a currency code'),
+  body('unit').isIn(['tola', 'gram', 'USD', 'SAR', 'AED', 'EUR', 'GBP', 'CHF']).withMessage('Unit must be tola, gram, or a currency code'),
   body('paymentMethod').optional().isIn(['cash', 'bank', 'online']).withMessage('Invalid payment method'),
   handleValidationErrors,
 ];

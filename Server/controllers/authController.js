@@ -172,12 +172,12 @@ export const forgotPassword = async (req, res) => {
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password/${rawToken}`;
 
     await transporter.sendMail({
-      from: `"GoldChain" <${process.env.EMAIL_USER}>`,
+      from: `"GOLDKING" <${process.env.EMAIL_USER}>`,
       to: user.email,
-      subject: 'GoldChain — Password Reset Request',
+      subject: 'GOLDKING — Password Reset Request',
       html: `
         <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:32px;border:1px solid #e5e7eb;border-radius:12px;">
-          <h2 style="color:#b8860b;margin-bottom:8px;">GoldChain</h2>
+          <h2 style="color:#b8860b;margin-bottom:8px;">GOLDKING</h2>
           <p style="color:#374151;">You requested a password reset. Click the button below to choose a new password.</p>
           <a href="${resetUrl}"
              style="display:inline-block;margin:24px 0;padding:12px 28px;background:#b8860b;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">
@@ -186,7 +186,7 @@ export const forgotPassword = async (req, res) => {
           <p style="color:#6b7280;font-size:13px;">This link expires in <strong>15 minutes</strong>.</p>
           <p style="color:#6b7280;font-size:13px;">If you didn't request this, you can safely ignore this email.</p>
           <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0;" />
-          <p style="color:#9ca3af;font-size:12px;">GoldChain &mdash; ${process.env.FRONTEND_URL}</p>
+          <p style="color:#9ca3af;font-size:12px;">GOLDKING &mdash; ${process.env.FRONTEND_URL}</p>
         </div>
       `,
     });

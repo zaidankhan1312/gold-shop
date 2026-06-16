@@ -10,9 +10,11 @@ const superAdminSchema = new mongoose.Schema({
   password: { type: String, required: true, minlength: 8 },
 
   // ── Shop identity ─────────────────────────────────────────────────────────
-  shopName:           { type: String, default: 'GoldChain HQ' },
+  shopName:           { type: String, default: 'GOLDKING' },
   profilePicture:     { type: String, default: null },
   cloudinaryPublicId: { type: String, default: null },
+  shopLogo:           { type: String, default: null },        
+  shopLogoPublicId:   { type: String, default: null }, 
 
   // ── Contact & location ────────────────────────────────────────────────────
   phoneNumber:    { type: String, default: null },
@@ -40,6 +42,7 @@ const superAdminSchema = new mongoose.Schema({
     AED: { type: Number, default: 0 },
     EUR: { type: Number, default: 0 },
     GBP: { type: Number, default: 0 },
+    CHF: { type: Number, default: 0 },
   },
   currencyBuyDiff: {
     USD: { type: Number, default: 0 },
@@ -47,6 +50,7 @@ const superAdminSchema = new mongoose.Schema({
     AED: { type: Number, default: 0 },
     EUR: { type: Number, default: 0 },
     GBP: { type: Number, default: 0 },
+    CHF: { type: Number, default: 0 },
   },
 
   // ── Analytics counters ────────────────────────────────────────────────────

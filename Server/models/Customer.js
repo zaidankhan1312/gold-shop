@@ -40,6 +40,12 @@ const customerSchema = new mongoose.Schema(
       flagReason: { type: String, default: null },
     }],
 
+    shopCustomerNumbers: [{
+     adminId: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin' },
+     number:  { type: String },           // e.g. "SC-A3F2-0001"
+     seq:     { type: Number },           // sequential number
+  }],
+
     // Relationship — which admin's shop this customer primarily deals with
     primaryAdminId: {
       type: mongoose.Schema.Types.ObjectId,

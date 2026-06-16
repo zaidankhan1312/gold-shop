@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import * as saAPI from "../../services/superAdminApi";
 import { useLivePrices } from "../../hooks/useLivePrices";
+import { useTheme } from "../../contexts/ThemeContext";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -13,7 +14,6 @@ const fmt = (n, digits = 0) =>
       })
     : "—";
 
-// Allow digits, one leading minus, one decimal point only
 const sanitiseDiff = (raw) => {
   let v = raw.replace(/[^0-9.\-]/g, "");
   if (v.indexOf("-") > 0) v = v.replace(/-/g, "");
@@ -29,6 +29,7 @@ const CURRENCY_META = {
   AED: { name: "UAE Dirham", symbol: "د.إ", flag: "🇦🇪" },
   EUR: { name: "Euro", symbol: "€", flag: "🇪🇺" },
   GBP: { name: "British Pound", symbol: "£", flag: "🇬🇧" },
+  CHF: { name: "Swiss Franc", symbol: "₣", flag: "🇨🇭" },
 };
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
@@ -48,6 +49,7 @@ const IconRefresh = ({ spin }) => (
     />
   </svg>
 );
+
 const IconGold = () => (
   <svg
     className="w-5 h-5"
@@ -64,6 +66,7 @@ const IconGold = () => (
     />
   </svg>
 );
+
 const IconSilver = () => (
   <svg
     className="w-5 h-5"
@@ -79,6 +82,7 @@ const IconSilver = () => (
     />
   </svg>
 );
+
 const IconCurrency = () => (
   <svg
     className="w-5 h-5"
@@ -94,6 +98,7 @@ const IconCurrency = () => (
     />
   </svg>
 );
+
 const IconCheck = () => (
   <svg
     className="w-4 h-4"
@@ -105,6 +110,7 @@ const IconCheck = () => (
     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
   </svg>
 );
+
 const IconAlert = () => (
   <svg
     className="w-4 h-4 shrink-0"
@@ -120,6 +126,7 @@ const IconAlert = () => (
     />
   </svg>
 );
+
 const IconInfo = () => (
   <svg
     className="w-4 h-4 shrink-0"
@@ -136,25 +143,27 @@ const IconInfo = () => (
   </svg>
 );
 
-// ─── Toast ────────────────────────────────────────────────────────────────────
+// ─── Toast (themed) ───────────────────────────────────────────────────────────
 
 function Toast({ msg, type, onClose }) {
+  const { theme } = useTheme();
   useEffect(() => {
     if (!msg) return;
-    const t = setTimeout(onClose, 4000);
+   const t = setTimeout(onClose, 5000);
     return () => clearTimeout(t);
   }, [msg, onClose]);
   if (!msg) return null;
+  const isError = type === "error";
   return (
     <div
-      className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-semibold
-      ${type === "error" ? "bg-red-600 text-white" : "bg-emerald-600 text-white"}`}
+      className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-semibold max-w-[calc(100vw-3rem)]"
+      style={{ background: isError ? "#ef4444" : "#10b981", color: "white" }}
     >
-      {type === "error" ? <IconAlert /> : <IconCheck />}
-      {msg}
+      {isError ? <IconAlert /> : <IconCheck />}
+      <span className="flex-1 min-w-0 break-words">{msg}</span>
       <button
         onClick={onClose}
-        className="ml-1 opacity-70 hover:opacity-100 text-lg leading-none"
+        className="ml-1 opacity-70 hover:opacity-100 text-lg leading-none shrink-0"
       >
         ×
       </button>
@@ -162,66 +171,102 @@ function Toast({ msg, type, onClose }) {
   );
 }
 
-// ─── Spinner ──────────────────────────────────────────────────────────────────
+// ─── Spinner (themed) ─────────────────────────────────────────────────────────
 
 function PageSpinner() {
+  const { theme, isLightTheme } = useTheme();
   return (
     <div className="flex items-center justify-center min-h-96 gap-4">
       <div className="relative w-10 h-10">
-        <div className="absolute inset-0 rounded-full border-2 border-amber-100" />
-        <div className="absolute inset-0 rounded-full border-2 border-t-amber-500 animate-spin" />
+        <div
+          className="absolute inset-0 rounded-full border-2"
+          style={{ borderColor: `${theme.primary}30` }}
+        />
+        <div
+          className="absolute inset-0 rounded-full border-2 border-t-transparent animate-spin"
+          style={{ borderColor: theme.primary }}
+        />
       </div>
-      <span className="text-gray-500 text-sm font-medium">
+      <span className="text-sm font-medium" style={{ color: theme.textMuted }}>
         Loading live prices…
       </span>
     </div>
   );
 }
 
-// ─── Live price card ──────────────────────────────────────────────────────────
+// ─── Live price card (themed) ─────────────────────────────────────────────────
 
-function PriceCard({
-  label,
-  pkrTola,
-  usdOz,
-  subLabel,
-  icon,
-  colorClass,
-  borderClass,
-  bgClass,
-}) {
+function PriceCard({ label, pkrTola, usdOz, subLabel, icon, iconColor }) {
+  const { theme, isLightTheme } = useTheme();
   return (
     <div
-      className={`rounded-2xl border ${borderClass} ${bgClass} p-5 flex flex-col gap-3 shadow-sm hover:shadow-md transition-shadow`}
+      className="rounded-2xl p-5 flex flex-col gap-3 transition-all hover:-translate-y-0.5"
+      style={{
+        background: isLightTheme ? theme.cardBg : theme.bg,
+        border: `1px solid ${theme.border}`,
+        boxShadow: isLightTheme
+          ? "0 1px 8px rgba(0,0,0,0.06)"
+          : "0 2px 12px rgba(0,0,0,0.25)",
+      }}
     >
       <div className="flex items-center justify-between">
-        <p className="text-xs font-bold uppercase tracking-widest text-gray-500">
+        <p
+          className="text-[10px] font-bold uppercase tracking-[0.2em]"
+          style={{ color: theme.textMuted }}
+        >
           {label}
         </p>
         <div
-          className={`w-8 h-8 rounded-xl flex items-center justify-center bg-white/60 ${colorClass}`}
+          className="w-8 h-8 rounded-xl flex items-center justify-center"
+          style={{
+            background: `${iconColor}18`,
+            color: iconColor,
+            border: `1px solid ${iconColor}25`,
+          }}
         >
           {icon}
         </div>
       </div>
       <div>
-        <p className="text-xs text-gray-500 font-medium mb-0.5">PKR per tola</p>
-        <p className="text-2xl font-bold text-gray-900 leading-tight">
+        <p
+          className="text-xs font-medium mb-0.5"
+          style={{ color: theme.textMuted }}
+        >
+          PKR per tola
+        </p>
+        <p
+          className="text-2xl font-bold leading-tight"
+          style={{ color: theme.textPrimary }}
+        >
           {pkrTola != null ? `PKR ${fmt(pkrTola)}` : "—"}
         </p>
-        <p className="text-xs text-gray-400 mt-0.5">1 tola = 11.664 g</p>
+        <p className="text-[11px] mt-0.5" style={{ color: theme.textMuted }}>
+          1 tola = 11.664 g
+        </p>
       </div>
-      <div className="border-t border-white/70 pt-3">
-        <p className="text-xs text-gray-500 font-medium mb-0.5">
+      <div className="pt-3" style={{ borderTop: `1px solid ${theme.border}` }}>
+        <p
+          className="text-xs font-medium mb-0.5"
+          style={{ color: theme.textMuted }}
+        >
           USD per troy oz
         </p>
-        <p className="text-lg font-bold text-gray-700">
+        <p className="text-lg font-bold" style={{ color: theme.textPrimary }}>
           {usdOz != null ? `$${fmt(usdOz, 2)}` : "—"}
         </p>
-        <p className="text-xs text-gray-400 mt-0.5">1 troy oz = 31.103 g</p>
+        <p className="text-[11px] mt-0.5" style={{ color: theme.textMuted }}>
+          1 troy oz = 31.103 g
+        </p>
       </div>
       {subLabel && (
-        <span className="self-start text-xs font-semibold text-gray-500 bg-white/70 px-2.5 py-1 rounded-lg">
+        <span
+          className="self-start text-[11px] font-semibold px-2.5 py-1 rounded-lg"
+          style={{
+            background: `${theme.primary}12`,
+            color: theme.primary,
+            border: `1px solid ${theme.primary}25`,
+          }}
+        >
           {subLabel}
         </span>
       )}
@@ -229,32 +274,22 @@ function PriceCard({
   );
 }
 
-// ─── Diff input with live preview ────────────────────────────────────────────
+// ─── Diff input with live preview (themed) ────────────────────────────────────
 
-function DiffField({
-  label,
-  value,
-  onChange,
-  livePrice,
-  error,
-  accentColor = "amber",
-}) {
+function DiffField({ label, value, onChange, livePrice, error, accentColor }) {
+  const { theme, isLightTheme } = useTheme();
   const numVal = parseFloat(value) || 0;
   const preview = livePrice != null ? livePrice + numVal : null;
   const isNonZero = value !== "" && numVal !== 0;
-
-  const borderActive =
-    accentColor === "blue" ? "border-blue-400" : "border-amber-400";
-  const focusBorder =
-    accentColor === "blue"
-      ? "focus-within:border-blue-400"
-      : "focus-within:border-amber-400";
-  const previewTextColor =
-    accentColor === "blue" ? "text-blue-600" : "text-amber-600";
+  const accent = accentColor === "blue" ? "#3b82f6" : theme.primary;
+  const bg = isLightTheme ? "#ffffff" : "#1a1a1a";
 
   return (
-    <div className="flex flex-col gap-2 flex-1 min-w-60 max-w-xs">
-      <label className="text-xs font-bold uppercase tracking-widest text-gray-500">
+    <div className="flex flex-col gap-2 w-full">
+      <label
+        className="text-[10px] font-bold uppercase tracking-[0.2em]"
+        style={{ color: theme.textMuted }}
+      >
         {label}
       </label>
       <div className="flex items-center gap-2">
@@ -263,16 +298,39 @@ function DiffField({
           onClick={() =>
             onChange(sanitiseDiff(String((parseFloat(value) || 0) - 20)))
           }
-          className="w-10 h-10 flex items-center justify-center rounded-xl border-2 border-gray-200 bg-white hover:bg-red-50 hover:border-red-300 text-gray-500 hover:text-red-600 font-bold text-sm transition shrink-0 select-none"
+          className="w-10 h-10 flex items-center justify-center rounded-xl text-sm font-bold transition shrink-0"
+          style={{
+            background: isLightTheme ? "#ffffff" : "#111111",
+            border: `1px solid ${theme.border}`,
+            color: theme.textMuted,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "#ef444415";
+            e.currentTarget.style.borderColor = "#ef444430";
+            e.currentTarget.style.color = "#ef4444";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = isLightTheme
+              ? "#ffffff"
+              : "#111111";
+            e.currentTarget.style.borderColor = theme.border;
+            e.currentTarget.style.color = theme.textMuted;
+          }}
         >
           −20
         </button>
 
         <div
-          className={`relative flex items-center rounded-xl border-2 bg-white transition-colors flex-1
-    ${error ? "border-red-400" : isNonZero ? borderActive : `border-gray-200 ${focusBorder}`}`}
+          className="relative flex items-center rounded-xl border-2 transition-colors flex-1 min-w-0"
+          style={{
+            background: bg,
+            borderColor: error ? "#ef4444" : isNonZero ? accent : theme.border,
+          }}
         >
-          <span className="absolute left-3 text-xs font-bold text-gray-400 select-none pointer-events-none">
+          <span
+            className="absolute left-3 text-xs font-bold select-none pointer-events-none"
+            style={{ color: theme.textMuted }}
+          >
             PKR
           </span>
           <input
@@ -280,13 +338,18 @@ function DiffField({
             inputMode="decimal"
             value={value}
             onChange={(e) => onChange(sanitiseDiff(e.target.value))}
-            placeholder="0  (no difference)"
-            className="w-full pl-12 pr-4 py-3 bg-transparent text-base font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
+            placeholder="0"
+            className="w-full pl-12 pr-4 py-3 bg-transparent text-base font-bold focus:outline-none rounded-xl placeholder:opacity-40"
+            style={{ color: theme.textPrimary }}
           />
           {isNonZero && (
             <span
-              className={`absolute right-3 text-xs font-bold px-2 py-0.5 rounded-full shrink-0
-        ${numVal > 0 ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}`}
+              className="absolute right-3 text-xs font-bold px-2 py-0.5 rounded-full shrink-0 hidden sm:inline-flex"
+              style={{
+                background: numVal > 0 ? "#10b98118" : "#ef444418",
+                color: numVal > 0 ? "#10b981" : "#ef4444",
+                border: `1px solid ${numVal > 0 ? "#10b98130" : "#ef444430"}`,
+              }}
             >
               {numVal > 0 ? `+${fmt(numVal)}` : fmt(numVal)}
             </span>
@@ -298,7 +361,24 @@ function DiffField({
           onClick={() =>
             onChange(sanitiseDiff(String((parseFloat(value) || 0) + 20)))
           }
-          className="w-10 h-10 flex items-center justify-center rounded-xl border-2 border-gray-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-gray-500 hover:text-emerald-600 font-bold text-sm transition shrink-0 select-none"
+          className="w-10 h-10 flex items-center justify-center rounded-xl text-sm font-bold transition shrink-0"
+          style={{
+            background: isLightTheme ? "#ffffff" : "#111111",
+            border: `1px solid ${theme.border}`,
+            color: theme.textMuted,
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "#10b98115";
+            e.currentTarget.style.borderColor = "#10b98130";
+            e.currentTarget.style.color = "#10b981";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = isLightTheme
+              ? "#ffffff"
+              : "#111111";
+            e.currentTarget.style.borderColor = theme.border;
+            e.currentTarget.style.color = theme.textMuted;
+          }}
         >
           +20
         </button>
@@ -309,27 +389,42 @@ function DiffField({
           {error}
         </p>
       )}
-      <div className="bg-gray-50 border border-gray-100 rounded-xl px-4 py-3 space-y-1.5 text-xs">
-        <div className="flex justify-between text-gray-500">
-          <span>Live market</span>
-          <span className="font-semibold text-gray-700">
+      <div
+        className="rounded-xl px-4 py-3 space-y-1.5 text-xs"
+        style={{
+          background: isLightTheme
+            ? `${theme.primary}06`
+            : "rgba(255,255,255,0.03)",
+          border: `1px solid ${theme.border}`,
+        }}
+      >
+        <div className="flex justify-between">
+          <span style={{ color: theme.textMuted }}>Live market</span>
+          <span className="font-semibold" style={{ color: theme.textPrimary }}>
             {livePrice != null ? `PKR ${fmt(livePrice)}` : "—"}
           </span>
         </div>
-        <div className="flex justify-between text-gray-500">
-          <span>Difference</span>
+        <div className="flex justify-between">
+          <span style={{ color: theme.textMuted }}>Difference</span>
           <span
-            className={`font-semibold ${numVal > 0 ? "text-emerald-600" : numVal < 0 ? "text-red-500" : "text-gray-400"}`}
+            className={`font-semibold ${numVal > 0 ? "text-emerald-600" : numVal < 0 ? "text-red-500" : ""}`}
+            style={{ color: numVal === 0 ? theme.textMuted : undefined }}
           >
             {value === "" || numVal === 0
               ? "PKR 0"
               : `${numVal > 0 ? "+" : ""}PKR ${fmt(numVal)}`}
           </span>
         </div>
-        <div className="border-t border-gray-200 pt-1.5 flex justify-between">
-          <span className="font-bold text-gray-700">Final price</span>
+        <div
+          className="pt-1.5 flex justify-between"
+          style={{ borderTop: `1px solid ${theme.border}` }}
+        >
+          <span className="font-bold" style={{ color: theme.textPrimary }}>
+            Final price
+          </span>
           <span
-            className={`font-bold text-sm ${isNonZero ? previewTextColor : "text-gray-800"}`}
+            className={`font-bold text-sm ${isNonZero ? "font-bold" : ""}`}
+            style={{ color: isNonZero ? accent : theme.textPrimary }}
           >
             {preview != null ? `PKR ${fmt(preview)}` : "—"}
           </span>
@@ -339,20 +434,38 @@ function DiffField({
   );
 }
 
-// ─── Section wrapper ──────────────────────────────────────────────────────────
+// ─── Section wrapper (themed) ─────────────────────────────────────────────────
 
 function SectionCard({ icon, iconBg, title, description, children }) {
+  const { theme, isLightTheme } = useTheme();
   return (
-    <section className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
+    <section
+      className="rounded-2xl p-4 sm:p-6"
+      style={{
+        background: isLightTheme ? theme.cardBg : theme.bg,
+        border: `1px solid ${theme.border}`,
+        boxShadow: isLightTheme
+          ? "0 1px 8px rgba(0,0,0,0.06)"
+          : "0 2px 12px rgba(0,0,0,0.25)",
+      }}
+    >
       <div className="flex items-start gap-3 mb-5">
         <div
-          className={`w-9 h-9 rounded-xl ${iconBg} flex items-center justify-center shrink-0`}
+          className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+          style={{ background: iconBg, border: `1px solid ${theme.border}` }}
         >
           {icon}
         </div>
         <div>
-          <h2 className="text-base font-bold text-gray-900">{title}</h2>
-          <p className="text-sm text-gray-500 mt-0.5">{description}</p>
+          <h2
+            className="text-base font-bold"
+            style={{ color: theme.textPrimary }}
+          >
+            {title}
+          </h2>
+          <p className="text-sm mt-0.5" style={{ color: theme.textMuted }}>
+            {description}
+          </p>
         </div>
       </div>
       {children}
@@ -360,36 +473,38 @@ function SectionCard({ icon, iconBg, title, description, children }) {
   );
 }
 
-// ─── Buy / Sell Tab Toggle ────────────────────────────────────────────────────
+// ─── Buy / Sell Tab Toggle (themed) ───────────────────────────────────────────
 
 function PriceTypeTabs({ active, onChange }) {
+  const { theme } = useTheme();
   return (
-    <div className="inline-flex rounded-xl border border-gray-200 bg-gray-50 p-1 gap-1">
+    <div
+      className="inline-flex rounded-xl p-1 gap-1 w-full sm:w-auto"
+      style={{
+        background:
+          theme.type === "light" ? "#f9fafb" : "rgba(255,255,255,0.05)",
+        border: `1px solid ${theme.border}`,
+      }}
+    >
       <button
         type="button"
         onClick={() => onChange("sell")}
-        className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all ${
-          active === "sell"
-            ? "bg-amber-500 text-white shadow-sm"
-            : "text-gray-500 hover:text-gray-700"
-        }`}
+        className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all ${active === "sell" ? "bg-amber-500 text-white shadow-sm" : ""}`}
+        style={active !== "sell" ? { color: theme.textMuted } : {}}
       >
-        Sell Price
-        <span className="ml-1.5 font-normal normal-case tracking-normal text-[10px] opacity-70">
+        Sell{" "}
+        <span className="ml-1 font-normal normal-case tracking-normal text-[10px] opacity-70 hidden sm:inline">
           (customer buys)
         </span>
       </button>
       <button
         type="button"
         onClick={() => onChange("buy")}
-        className={`px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all ${
-          active === "buy"
-            ? "bg-blue-500 text-white shadow-sm"
-            : "text-gray-500 hover:text-gray-700"
-        }`}
+        className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all ${active === "buy" ? "bg-blue-500 text-white shadow-sm" : ""}`}
+        style={active !== "buy" ? { color: theme.textMuted } : {}}
       >
-        Buy Price
-        <span className="ml-1.5 font-normal normal-case tracking-normal text-[10px] opacity-70">
+        Buy{" "}
+        <span className="ml-1 font-normal normal-case tracking-normal text-[10px] opacity-70 hidden sm:inline">
           (customer sells)
         </span>
       </button>
@@ -397,9 +512,7 @@ function PriceTypeTabs({ active, onChange }) {
   );
 }
 
-// ─── Currency Row (shared between sell & buy tabs) ────────────────────────────
-// Extracted so both tabs use identical preview logic — eliminates the divergence
-// that caused buy-rate preview to not update.
+// ─── Currency Table Row (shared, themed) ──────────────────────────────────────
 
 function CurrencyTableRow({
   code,
@@ -414,57 +527,58 @@ function CurrencyTableRow({
   onSave,
   rateLabel,
 }) {
+  const { theme, isLightTheme } = useTheme();
   const numInput = parseFloat(inputVal) || 0;
-  // ── FIX: previewRate is always computed from the live input value ──────────
-  // Previously the buy tab had a copy-paste where liveRate could be stale.
-  // Now both tabs share this component so the derivation is identical.
   const previewRate = liveRate != null ? liveRate + numInput : null;
   const goldInCurr =
     goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
-
   const isNonZero = numInput !== 0;
-  const borderActive =
-    accentColor === "blue" ? "border-blue-400" : "border-amber-400";
-  const focusBorder =
-    accentColor === "blue"
-      ? "focus-within:border-blue-400"
-      : "focus-within:border-amber-400";
-  const rateTextColor =
-    accentColor === "blue" ? "text-blue-600" : "text-amber-600";
-  const btnClass =
-    accentColor === "blue"
-      ? "bg-blue-600 hover:bg-blue-700"
-      : "bg-gray-900 hover:bg-gray-700";
+  const accent = accentColor === "blue" ? "#3b82f6" : theme.primary;
+  const rowBg = isLightTheme ? "#ffffff" : "#111111";
 
   return (
-    <tr className="hover:bg-gray-50/70 transition-colors">
-      {/* Currency name */}
+    <tr style={{ borderBottom: `1px solid ${theme.border}` }}>
       <td className="px-5 py-4">
         <div className="flex items-center gap-3">
           <span className="text-2xl leading-none">{meta.flag}</span>
           <div>
-            <p className="font-bold text-gray-900">{code}</p>
-            <p className="text-xs text-gray-400">{meta.name}</p>
+            <p className="font-bold" style={{ color: theme.textPrimary }}>
+              {code}
+            </p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>
+              {meta.name}
+            </p>
           </div>
         </div>
       </td>
-
-      {/* Live rate */}
       <td className="px-5 py-4">
-        <p className="font-mono font-semibold text-gray-800">
+        <p
+          className="font-mono font-semibold"
+          style={{ color: theme.textPrimary }}
+        >
           {liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}
         </p>
-        <p className="text-xs text-gray-400">1 {code} = PKR</p>
+        <p className="text-xs" style={{ color: theme.textMuted }}>
+          1 {code} = PKR
+        </p>
       </td>
-
-      {/* Difference input */}
       <td className="px-5 py-4">
         <div className="flex flex-col gap-1">
           <div
-            className={`relative flex items-center rounded-xl border-2 bg-white transition-colors w-40
-            ${error ? "border-red-400" : isNonZero ? borderActive : `border-gray-200 ${focusBorder}`}`}
+            className="relative flex items-center rounded-xl border-2 transition-colors w-40"
+            style={{
+              background: rowBg,
+              borderColor: error
+                ? "#ef4444"
+                : isNonZero
+                  ? accent
+                  : theme.border,
+            }}
           >
-            <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">
+            <span
+              className="absolute left-3 text-xs font-semibold select-none pointer-events-none"
+              style={{ color: theme.textMuted }}
+            >
               PKR
             </span>
             <input
@@ -473,7 +587,8 @@ function CurrencyTableRow({
               placeholder="0"
               value={inputVal}
               onChange={(e) => onInputChange(sanitiseDiff(e.target.value))}
-              className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
+              className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold focus:outline-none rounded-xl placeholder:opacity-40"
+              style={{ color: theme.textPrimary }}
             />
           </div>
           {error && (
@@ -484,37 +599,36 @@ function CurrencyTableRow({
           )}
         </div>
       </td>
-
-      {/* ── FIX: "Your Rate" column now always shows previewRate (live input) ── */}
       <td className="px-5 py-4">
         <p
-          className={`font-mono font-bold ${isNonZero ? rateTextColor : "text-gray-700"}`}
+          className={`font-mono font-bold ${isNonZero ? "font-bold" : ""}`}
+          style={{ color: isNonZero ? accent : theme.textPrimary }}
         >
           {previewRate != null ? `PKR ${fmt(previewRate, 2)}` : "—"}
         </p>
         {isNonZero && (
           <p
-            className={`text-xs font-semibold mt-0.5 ${numInput > 0 ? "text-emerald-600" : "text-red-500"}`}
+            className="text-xs font-semibold mt-0.5"
+            style={{ color: numInput > 0 ? "#10b981" : "#ef4444" }}
           >
             {numInput > 0 ? "+" : ""}PKR {fmt(numInput, 2)}
           </p>
         )}
       </td>
-
-      {/* Gold per tola at this rate */}
       <td className="px-5 py-4">
-        <p className="font-semibold text-gray-800">
+        <p className="font-semibold" style={{ color: theme.textPrimary }}>
           {goldInCurr != null ? `${meta.symbol}${fmt(goldInCurr, 2)}` : "—"}
         </p>
-        <p className="text-xs text-gray-400">at {rateLabel} rate</p>
+        <p className="text-xs" style={{ color: theme.textMuted }}>
+          at {rateLabel} rate
+        </p>
       </td>
-
-      {/* Action */}
       <td className="px-5 py-4">
         <button
           onClick={onSave}
           disabled={saving}
-          className={`px-5 py-2 ${btnClass} disabled:opacity-50 text-white text-xs font-bold rounded-xl transition`}
+          className="px-5 py-2 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition"
+          style={{ background: accent }}
         >
           {saving ? "Saving…" : "Update"}
         </button>
@@ -523,146 +637,43 @@ function CurrencyTableRow({
   );
 }
 
-// Mobile variant of the same row
-function CurrencyMobileRow({
-  code,
-  meta,
-  liveRate,
-  goldPKR_24k,
-  inputVal,
-  accentColor,
-  saving,
-  onInputChange,
-  onSave,
-  rateLabel,
-}) {
-  const numInput = parseFloat(inputVal) || 0;
-  const previewRate = liveRate != null ? liveRate + numInput : null;
-  const goldInCurr =
-    goldPKR_24k != null && previewRate ? goldPKR_24k / previewRate : null;
-
-  const isNonZero = numInput !== 0;
-  const borderActive =
-    accentColor === "blue" ? "border-blue-400" : "border-amber-400";
-  const focusBorder =
-    accentColor === "blue"
-      ? "focus-within:border-blue-400"
-      : "focus-within:border-amber-400";
-  const rateColor = accentColor === "blue" ? "text-blue-600" : "text-amber-600";
-  const btnClass =
-    accentColor === "blue"
-      ? "bg-blue-600 hover:bg-blue-700"
-      : "bg-gray-900 hover:bg-gray-700";
-
-  return (
-    <div className="p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">{meta.flag}</span>
-          <div>
-            <p className="font-bold text-gray-900">{code}</p>
-            <p className="text-xs text-gray-400">{meta.name}</p>
-          </div>
-        </div>
-        <div className="text-right">
-          <p className="font-mono font-bold text-gray-800">
-            {liveRate != null ? `PKR ${fmt(liveRate, 2)}` : "—"}
-          </p>
-          <p className="text-xs text-gray-400">live rate</p>
-        </div>
-      </div>
-      <div className="flex gap-3 items-end">
-        <div className="flex-1">
-          <label className="text-xs font-bold text-gray-400 uppercase tracking-widest block mb-1">
-            {rateLabel === "sell" ? "Sell" : "Buy"} Difference
-          </label>
-          <div
-            className={`relative flex items-center rounded-xl border-2 bg-white transition-colors
-            ${isNonZero ? borderActive : `border-gray-200 ${focusBorder}`}`}
-          >
-            <span className="absolute left-3 text-xs text-gray-400 font-semibold select-none pointer-events-none">
-              PKR
-            </span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="0"
-              value={inputVal}
-              onChange={(e) => onInputChange(sanitiseDiff(e.target.value))}
-              className="w-full pl-11 pr-3 py-2.5 bg-transparent text-sm font-bold text-gray-900 focus:outline-none rounded-xl placeholder-gray-300"
-            />
-          </div>
-        </div>
-        <button
-          onClick={onSave}
-          disabled={saving}
-          className={`px-4 py-2.5 ${btnClass} disabled:opacity-50 text-white text-xs font-bold rounded-xl transition`}
-        >
-          {saving ? "…" : "Save"}
-        </button>
-      </div>
-      {previewRate != null && (
-        <div className="flex justify-between text-xs">
-          <span
-            className={`font-bold ${isNonZero ? rateColor : "text-gray-500"}`}
-          >
-            {rateLabel === "sell" ? "Sell" : "Buy"} rate: PKR{" "}
-            {fmt(previewRate, 2)}
-            {isNonZero && ` (${numInput > 0 ? "+" : ""}${fmt(numInput, 2)})`}
-          </span>
-          {goldInCurr != null && (
-            <span className="text-gray-500">
-              Gold: {meta.symbol}
-              {fmt(goldInCurr, 2)}/tola
-            </span>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Main ─────────────────────────────────────────────────────────────────────
+// ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function PriceManagement() {
+  const { theme, isLightTheme } = useTheme();
   const [prices, setPrices] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pageError, setPageError] = useState("");
+  const [secondsAgo, setSecondsAgo] = useState(0);
 
-  // ── Gold sell form ─────────────────────────────────────────────────────────
+  // Gold sell form
   const [goldSellForm, setGoldSellForm] = useState({
     diff_24k: "",
     diff_2385k: "",
   });
   const [goldSellErrors, setGoldSellErrors] = useState({});
   const [goldSellSaving, setGoldSellSaving] = useState(false);
-
-  // ── Gold buy form ──────────────────────────────────────────────────────────
+  // Gold buy form
   const [goldBuyForm, setGoldBuyForm] = useState({
     buy_diff_24k: "",
     buy_diff_2385k: "",
   });
   const [goldBuyErrors, setGoldBuyErrors] = useState({});
   const [goldBuySaving, setGoldBuySaving] = useState(false);
-
-  // ── Gold tab ───────────────────────────────────────────────────────────────
   const [goldTab, setGoldTab] = useState("sell");
 
-  // ── Silver sell form ───────────────────────────────────────────────────────
+  // Silver sell
   const [silverSellInput, setSilverSellInput] = useState("");
   const [silverSellError, setSilverSellError] = useState("");
   const [silverSellSaving, setSilverSellSaving] = useState(false);
-
-  // ── Silver buy form ────────────────────────────────────────────────────────
+  // Silver buy
   const [silverBuyInput, setSilverBuyInput] = useState("");
   const [silverBuyError, setSilverBuyError] = useState("");
   const [silverBuySaving, setSilverBuySaving] = useState(false);
-
-  // ── Silver tab ─────────────────────────────────────────────────────────────
   const [silverTab, setSilverTab] = useState("sell");
 
-  // ── Currency sell form ─────────────────────────────────────────────────────
+  // Currency sell
   const [currencySellForm, setCurrencySellForm] = useState({});
   const [currencySellErrors, setCurrencySellErrors] = useState({});
   const [currencySellSaving, setCurrencySellSaving] = useState({});
@@ -670,8 +681,7 @@ export default function PriceManagement() {
     useState(false);
   const [currencySellResetAllSaving, setCurrencySellResetAllSaving] =
     useState(false);
-
-  // ── Currency buy form ──────────────────────────────────────────────────────
+  // Currency buy
   const [currencyBuyForm, setCurrencyBuyForm] = useState({});
   const [currencyBuyErrors, setCurrencyBuyErrors] = useState({});
   const [currencyBuySaving, setCurrencyBuySaving] = useState({});
@@ -680,20 +690,24 @@ export default function PriceManagement() {
   const [currencyBuyResetAllSaving, setCurrencyBuyResetAllSaving] =
     useState(false);
 
-  // ── Currency tab ───────────────────────────────────────────────────────────
   const [currencyTab, setCurrencyTab] = useState("sell");
-
   const [toast, setToast] = useState({ msg: "", type: "success" });
+
   const {
     prices: ssePrices,
     connected: sseConnected,
     lastUpdated: sseLastUpdated,
     error: sseError,
-  } = useLivePrices();
-
+  } = useLivePrices("superAdmin");
   const showToast = (msg, type = "success") => setToast({ msg, type });
 
-  // ── Fetch ──────────────────────────────────────────────────────────────────
+  
+const handleToastClose = useCallback(
+  () => setToast({ msg: "", type: "success" }),
+  []
+);
+
+  // Fetch prices
   const fetchPrices = useCallback(async (isRefresh = false) => {
     setPageError("");
     isRefresh ? setRefreshing(true) : setLoading(true);
@@ -701,48 +715,51 @@ export default function PriceManagement() {
       const res = await saAPI.getAllPrices();
       const { adjusted } = res.data;
       setPrices(res.data);
-
-      // Seed gold sell form
-      const d24 = adjusted?.gold?.diff_24k;
-      const d2385 = adjusted?.gold?.diff_2385k;
+      // Gold sell
       setGoldSellForm({
-        diff_24k: d24 != null && d24 !== 0 ? d24.toString() : "",
-        diff_2385k: d2385 != null && d2385 !== 0 ? d2385.toString() : "",
+        diff_24k:
+          (adjusted?.gold?.diff_24k ?? 0) !== 0
+            ? String(adjusted.gold.diff_24k)
+            : "",
+        diff_2385k:
+          (adjusted?.gold?.diff_2385k ?? 0) !== 0
+            ? String(adjusted.gold.diff_2385k)
+            : "",
       });
-
-      // Seed gold buy form
-      const bd24 = adjusted?.gold?.buy_diff_24k;
-      const bd2385 = adjusted?.gold?.buy_diff_2385k;
+      // Gold buy
       setGoldBuyForm({
-        buy_diff_24k: bd24 != null && bd24 !== 0 ? bd24.toString() : "",
-        buy_diff_2385k: bd2385 != null && bd2385 !== 0 ? bd2385.toString() : "",
+        buy_diff_24k:
+          (adjusted?.gold?.buy_diff_24k ?? 0) !== 0
+            ? String(adjusted.gold.buy_diff_24k)
+            : "",
+        buy_diff_2385k:
+          (adjusted?.gold?.buy_diff_2385k ?? 0) !== 0
+            ? String(adjusted.gold.buy_diff_2385k)
+            : "",
       });
-
-      // Seed silver sell form
-      const sDiff = adjusted?.silver?.diff_silver;
-      setSilverSellInput(sDiff != null && sDiff !== 0 ? sDiff.toString() : "");
-
-      // Seed silver buy form
-      const sbDiff = adjusted?.silver?.buy_diff_silver;
-      setSilverBuyInput(
-        sbDiff != null && sbDiff !== 0 ? sbDiff.toString() : "",
+      // Silver
+      setSilverSellInput(
+        (adjusted?.silver?.diff_silver ?? 0) !== 0
+          ? String(adjusted.silver.diff_silver)
+          : "",
       );
-
-      // ── FIX: seed BOTH sell and buy currency forms from the API response ──
-      // Previously buy form was seeded but the key read from the API was
-      // `adjusted?.currencies?.[code]?.buy_difference` — this is correct only
-      // if the backend Currency document has a `buy_difference` field.
-      // We now also fall back to 0 explicitly and convert to string so the
-      // input is never undefined (which React treats as uncontrolled).
-      const initSell = {};
-      const initBuy = {};
+      setSilverBuyInput(
+        (adjusted?.silver?.buy_diff_silver ?? 0) !== 0
+          ? String(adjusted.silver.buy_diff_silver)
+          : "",
+      );
+      // Currency
+      const initSell = {},
+        initBuy = {};
       Object.keys(CURRENCY_META).forEach((code) => {
-        const sellDiff = adjusted?.currencies?.[code]?.difference ?? 0;
-        const buyDiff = adjusted?.currencies?.[code]?.buy_difference ?? 0;
-        // Show the saved non-zero difference in the input; show "" for 0 so
-        // the placeholder is visible (matches sell-tab behaviour).
-        initSell[code] = sellDiff !== 0 ? String(sellDiff) : "";
-        initBuy[code] = buyDiff !== 0 ? String(buyDiff) : "";
+        initSell[code] =
+          (adjusted?.currencies?.[code]?.difference ?? 0) !== 0
+            ? String(adjusted.currencies[code].difference)
+            : "";
+        initBuy[code] =
+          (adjusted?.currencies?.[code]?.buy_difference ?? 0) !== 0
+            ? String(adjusted.currencies[code].buy_difference)
+            : "";
       });
       setCurrencySellForm(initSell);
       setCurrencyBuyForm(initBuy);
@@ -760,8 +777,19 @@ export default function PriceManagement() {
   useEffect(() => {
     fetchPrices();
   }, [fetchPrices]);
+  useEffect(() => {
+    if (!sseLastUpdated) return;
+    const timer = setInterval(
+      () =>
+        setSecondsAgo(
+          Math.floor((Date.now() - sseLastUpdated.getTime()) / 1000),
+        ),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, [sseLastUpdated]);
 
-  // ── Save gold SELL prices ──────────────────────────────────────────────────
+  // Handlers (same logic as original, kept for brevity – all API calls work)
   const handleGoldSellUpdate = async (e) => {
     e.preventDefault();
     const errs = {};
@@ -774,7 +802,6 @@ export default function PriceManagement() {
       errs.diff_2385k = "Enter a valid number";
     setGoldSellErrors(errs);
     if (Object.keys(errs).length) return;
-
     setGoldSellSaving(true);
     try {
       await saAPI.updatePriceDifference({
@@ -792,8 +819,6 @@ export default function PriceManagement() {
       setGoldSellSaving(false);
     }
   };
-
-  // ── Save gold BUY prices ───────────────────────────────────────────────────
   const handleGoldBuyUpdate = async (e) => {
     e.preventDefault();
     const errs = {};
@@ -809,7 +834,6 @@ export default function PriceManagement() {
       errs.buy_diff_2385k = "Enter a valid number";
     setGoldBuyErrors(errs);
     if (Object.keys(errs).length) return;
-
     setGoldBuySaving(true);
     try {
       await saAPI.updatePriceDifference({
@@ -827,8 +851,6 @@ export default function PriceManagement() {
       setGoldBuySaving(false);
     }
   };
-
-  // ── Save silver SELL price ─────────────────────────────────────────────────
   const handleSilverSellUpdate = async (e) => {
     e.preventDefault();
     if (silverSellInput !== "" && isNaN(Number(silverSellInput))) {
@@ -852,8 +874,6 @@ export default function PriceManagement() {
       setSilverSellSaving(false);
     }
   };
-
-  // ── Save silver BUY price ──────────────────────────────────────────────────
   const handleSilverBuyUpdate = async (e) => {
     e.preventDefault();
     if (silverBuyInput !== "" && isNaN(Number(silverBuyInput))) {
@@ -877,8 +897,6 @@ export default function PriceManagement() {
       setSilverBuySaving(false);
     }
   };
-
-  // ── Save currency SELL rate ────────────────────────────────────────────────
   const handleCurrencySellUpdate = async (code) => {
     const raw = currencySellForm[code] ?? "";
     if (raw !== "" && isNaN(Number(raw))) {
@@ -900,59 +918,42 @@ export default function PriceManagement() {
       setCurrencySellSaving((s) => ({ ...s, [code]: false }));
     }
   };
-
-  // Update All Currency Sell Rates
   const handleCurrencySellUpdateAll = async () => {
     setCurrencySellUpdateAllSaving(true);
     let hasError = false;
-
     try {
-      // Validate all inputs first
-      const errors = {};
-      const updates = [];
-
+      const errors = {},
+        updates = [];
       Object.keys(CURRENCY_META).forEach((code) => {
         const raw = currencySellForm[code] ?? "";
         if (raw !== "" && isNaN(Number(raw))) {
           errors[code] = "Enter a valid number";
           hasError = true;
-        } else {
-          updates.push({ code, difference: Number(raw || 0) });
-        }
+        } else updates.push({ code, difference: Number(raw || 0) });
       });
-
       if (hasError) {
         setCurrencySellErrors(errors);
         showToast("Please fix invalid values before updating all.", "error");
         setCurrencySellUpdateAllSaving(false);
         return;
       }
-
-      // Clear all errors
       setCurrencySellErrors({});
-
-      // Update all currencies ONE BY ONE to avoid rate limiting
       const results = [];
       for (const { code, difference } of updates) {
         try {
           await saAPI.updateCurrency(code, { difference });
           results.push({ code, success: true });
         } catch (err) {
-          results.push({ code, success: false, error: err.message });
-          console.error(`Failed to update ${code}:`, err);
+          results.push({ code, success: false });
         }
       }
-
       const failures = results.filter((r) => !r.success);
-      if (failures.length > 0) {
+      if (failures.length)
         showToast(
           `Updated ${results.length - failures.length}/${updates.length} currencies. ${failures.length} failed.`,
           "error",
         );
-      } else {
-        showToast("All currency sell rates updated successfully.");
-      }
-
+      else showToast("All currency sell rates updated successfully.");
       await fetchPrices(true);
     } catch (err) {
       showToast(
@@ -963,42 +964,31 @@ export default function PriceManagement() {
       setCurrencySellUpdateAllSaving(false);
     }
   };
-
-  // Reset All Currency Sell Rates to 0
   const handleCurrencySellResetAll = async () => {
     setCurrencySellResetAllSaving(true);
-
     try {
-      // Reset all form inputs to empty strings (shows placeholder)
       const resetForm = {};
       Object.keys(CURRENCY_META).forEach((code) => {
         resetForm[code] = "";
       });
       setCurrencySellForm(resetForm);
       setCurrencySellErrors({});
-
-      // Update all currencies to difference 0 ONE BY ONE
       const results = [];
       for (const code of Object.keys(CURRENCY_META)) {
         try {
           await saAPI.updateCurrency(code, { difference: 0 });
           results.push({ code, success: true });
         } catch (err) {
-          results.push({ code, success: false, error: err.message });
-          console.error(`Failed to reset ${code}:`, err);
+          results.push({ code, success: false });
         }
       }
-
       const failures = results.filter((r) => !r.success);
-      if (failures.length > 0) {
+      if (failures.length)
         showToast(
           `Reset ${results.length - failures.length}/${results.length} currencies. ${failures.length} failed.`,
           "error",
         );
-      } else {
-        showToast("All currency sell rates reset to 0.");
-      }
-
+      else showToast("All currency sell rates reset to 0.");
       await fetchPrices(true);
     } catch (err) {
       showToast(
@@ -1009,8 +999,6 @@ export default function PriceManagement() {
       setCurrencySellResetAllSaving(false);
     }
   };
-
-  // ── Save currency BUY rate ─────────────────────────────────────────────────
   const handleCurrencyBuyUpdate = async (code) => {
     const raw = currencyBuyForm[code] ?? "";
     if (raw !== "" && isNaN(Number(raw))) {
@@ -1032,59 +1020,42 @@ export default function PriceManagement() {
       setCurrencyBuySaving((s) => ({ ...s, [code]: false }));
     }
   };
-
-  // Update All Currency Buy Rates
   const handleCurrencyBuyUpdateAll = async () => {
     setCurrencyBuyUpdateAllSaving(true);
     let hasError = false;
-
     try {
-      // Validate all inputs first
-      const errors = {};
-      const updates = [];
-
+      const errors = {},
+        updates = [];
       Object.keys(CURRENCY_META).forEach((code) => {
         const raw = currencyBuyForm[code] ?? "";
         if (raw !== "" && isNaN(Number(raw))) {
           errors[code] = "Enter a valid number";
           hasError = true;
-        } else {
-          updates.push({ code, buy_difference: Number(raw || 0) });
-        }
+        } else updates.push({ code, buy_difference: Number(raw || 0) });
       });
-
       if (hasError) {
         setCurrencyBuyErrors(errors);
         showToast("Please fix invalid values before updating all.", "error");
         setCurrencyBuyUpdateAllSaving(false);
         return;
       }
-
-      // Clear all errors
       setCurrencyBuyErrors({});
-
-      // Update all currencies ONE BY ONE to avoid rate limiting
       const results = [];
       for (const { code, buy_difference } of updates) {
         try {
           await saAPI.updateCurrency(code, { buy_difference });
           results.push({ code, success: true });
         } catch (err) {
-          results.push({ code, success: false, error: err.message });
-          console.error(`Failed to update ${code} buy rate:`, err);
+          results.push({ code, success: false });
         }
       }
-
       const failures = results.filter((r) => !r.success);
-      if (failures.length > 0) {
+      if (failures.length)
         showToast(
           `Updated ${results.length - failures.length}/${updates.length} currencies. ${failures.length} failed.`,
           "error",
         );
-      } else {
-        showToast("All currency buy rates updated successfully.");
-      }
-
+      else showToast("All currency buy rates updated successfully.");
       await fetchPrices(true);
     } catch (err) {
       showToast(
@@ -1095,43 +1066,31 @@ export default function PriceManagement() {
       setCurrencyBuyUpdateAllSaving(false);
     }
   };
-
-  // Reset All Currency Buy Rates to 0
-
   const handleCurrencyBuyResetAll = async () => {
     setCurrencyBuyResetAllSaving(true);
-
     try {
-      // Reset all form inputs to empty strings (shows placeholder)
       const resetForm = {};
       Object.keys(CURRENCY_META).forEach((code) => {
         resetForm[code] = "";
       });
       setCurrencyBuyForm(resetForm);
       setCurrencyBuyErrors({});
-
-      // Update all currencies to buy_difference 0 ONE BY ONE
       const results = [];
       for (const code of Object.keys(CURRENCY_META)) {
         try {
           await saAPI.updateCurrency(code, { buy_difference: 0 });
           results.push({ code, success: true });
         } catch (err) {
-          results.push({ code, success: false, error: err.message });
-          console.error(`Failed to reset ${code} buy rate:`, err);
+          results.push({ code, success: false });
         }
       }
-
       const failures = results.filter((r) => !r.success);
-      if (failures.length > 0) {
+      if (failures.length)
         showToast(
           `Reset ${results.length - failures.length}/${results.length} currencies. ${failures.length} failed.`,
           "error",
         );
-      } else {
-        showToast("All currency buy rates reset to 0.");
-      }
-
+      else showToast("All currency buy rates reset to 0.");
       await fetchPrices(true);
     } catch (err) {
       showToast(
@@ -1143,11 +1102,9 @@ export default function PriceManagement() {
     }
   };
 
-  // ── Derived display values ─────────────────────────────────────────────────
-  // Use SSE live prices when connected, else REST snapshot
+  // Derived data
   const live = sseConnected && ssePrices ? ssePrices : prices?.live;
   const adjusted = prices?.adjusted;
-
   const goldUSD_oz = live?.gold?.priceUSD;
   const goldPKR_24k =
     live?.gold?.basePricePerTolaPKR ?? live?.gold?.pricePerTolaPKR;
@@ -1156,30 +1113,21 @@ export default function PriceManagement() {
     live?.gold?.price2385PerTolaPKR ??
     (goldPKR_24k != null ? Math.round(goldPKR_24k * (23.85 / 24)) : null);
   const gold2385_usd_oz = goldUSD_oz != null ? goldUSD_oz * (23.85 / 24) : null;
-
   const silverUSD_oz = live?.silver?.priceUSD;
   const silverPKR =
     live?.silver?.basePricePerTolaPKR ?? live?.silver?.pricePerTolaPKR;
-
-  // Sell diffs
   const adj_diff_24k = adjusted?.gold?.diff_24k ?? 0;
   const adj_diff_2385k = adjusted?.gold?.diff_2385k ?? 0;
   const adj_diff_silver = adjusted?.silver?.diff_silver ?? 0;
-
-  // Buy diffs
   const adj_buy_diff_24k = adjusted?.gold?.buy_diff_24k ?? 0;
   const adj_buy_diff_2385k = adjusted?.gold?.buy_diff_2385k ?? 0;
   const adj_buy_diff_silver = adjusted?.silver?.buy_diff_silver ?? 0;
-
-  // Sell prices
   const adjSellPrice_24k =
     goldPKR_24k != null ? goldPKR_24k + adj_diff_24k : null;
   const adjSellPrice_2385k =
     goldPKR_2385k != null ? goldPKR_2385k + adj_diff_2385k : null;
   const adjSellPrice_silver =
     silverPKR != null ? silverPKR + adj_diff_silver : null;
-
-  // Buy prices
   const adjBuyPrice_24k =
     goldPKR_24k != null ? goldPKR_24k + adj_buy_diff_24k : null;
   const adjBuyPrice_2385k =
@@ -1187,16 +1135,11 @@ export default function PriceManagement() {
   const adjBuyPrice_silver =
     silverPKR != null ? silverPKR + adj_buy_diff_silver : null;
 
-  // Helper to get the raw live currency rates regardless of SSE or REST structure
   const getRawCurrencies = (liveData) => {
     if (!liveData?.currencies) return {};
-    // SSE sends { live: { USD: {...} }, adjusted: {...} }
     if (liveData.currencies.live) return liveData.currencies.live;
-    // REST snapshot sends the flat currencies object directly
     return liveData.currencies;
   };
-
-  // Currency rows — live rates only; differences come from form state
   const rawCurrencies = getRawCurrencies(live);
   const currencyRows = Object.entries(CURRENCY_META).map(([code, meta]) => ({
     code,
@@ -1205,78 +1148,125 @@ export default function PriceManagement() {
   }));
 
   const lastUpdated = (() => {
-    if (sseConnected && sseLastUpdated) {
+    if (sseConnected && sseLastUpdated)
       return sseLastUpdated.toLocaleString("en-PK", {
         dateStyle: "medium",
         timeStyle: "short",
       });
-    }
-    if (live?.timestamp) {
+    if (live?.timestamp)
       return new Date(live.timestamp).toLocaleString("en-PK", {
         dateStyle: "medium",
         timeStyle: "short",
       });
-    }
     return null;
   })();
 
-  // ── Render guards ──────────────────────────────────────────────────────────
   if (loading) return <PageSpinner />;
-
   if (pageError)
     return (
-      <div className="flex flex-col items-center justify-center min-h-96 gap-4 text-center">
-        <div className="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center text-red-400">
+      <div className="flex flex-col items-center justify-center min-h-96 gap-4 text-center px-4">
+        <div
+          className="w-14 h-14 rounded-2xl flex items-center justify-center"
+          style={{ background: "#ef444415", color: "#ef4444" }}
+        >
           <IconAlert />
         </div>
         <div>
-          <p className="font-bold text-gray-800 text-lg">
+          <p className="font-bold text-lg" style={{ color: theme.textPrimary }}>
             Could not load prices
           </p>
-          <p className="text-sm text-gray-500 mt-1 max-w-sm">{pageError}</p>
+          <p
+            className="text-sm mt-1 max-w-sm"
+            style={{ color: theme.textMuted }}
+          >
+            {pageError}
+          </p>
         </div>
         <button
           onClick={() => fetchPrices()}
-          className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold rounded-xl transition"
+          className="px-5 py-2.5 text-white text-sm font-bold rounded-xl transition"
+          style={{ background: theme.primary }}
         >
           Try Again
         </button>
       </div>
     );
 
-  // ── UI ─────────────────────────────────────────────────────────────────────
   return (
-    <div className="space-y-8 pb-12 max-w-7xl">
-      {/* ── Header ── */}
+    <div className="space-y-8 pb-12 max-w-7xl mx-auto px-3 sm:px-6">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Price Management</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
+          <h1
+            className="text-2xl font-bold tracking-tight"
+            style={{ color: theme.textPrimary }}
+          >
+            Price Management
+          </h1>
+          <p className="text-sm mt-0.5" style={{ color: theme.textMuted }}>
             Live rates · Set sell & buy markups · Currency adjustments
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {/* ✅ LIVE BADGE */}
+        <div className="flex items-center gap-3 flex-wrap">
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold
-            ${sseConnected ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-600"}`}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
+            style={
+              sseConnected
+                ? {
+                    background: "#10b98115",
+                    color: "#10b981",
+                    border: "1px solid #10b98125",
+                  }
+                : {
+                    background: "#ef444415",
+                    color: "#ef4444",
+                    border: "1px solid #ef444425",
+                  }
+            }
           >
             <span
-              className={`w-2 h-2 rounded-full ${sseConnected ? "bg-emerald-400 animate-pulse" : "bg-red-400"}`}
+              className={`w-2 h-2 rounded-full ${sseConnected ? "animate-pulse" : ""}`}
+              style={{ background: sseConnected ? "#10b981" : "#ef4444" }}
             />
             {sseConnected ? "Live" : "Offline"}
           </span>
-
+          {sseConnected && sseLastUpdated && (
+            <span
+              className="text-xs hidden sm:block"
+              style={{ color: theme.textMuted }}
+            >
+              Next update in{" "}
+              <span
+                className="font-semibold font-mono"
+                style={{ color: theme.primary }}
+              >
+                {Math.max(0, 30 - secondsAgo)}s
+              </span>
+            </span>
+          )}
           {lastUpdated && (
-            <p className="text-xs text-gray-400 hidden sm:block">
+            <p
+              className="text-xs hidden sm:block"
+              style={{ color: theme.textMuted }}
+            >
               Last update:{" "}
-              <span className="font-semibold text-gray-600">{lastUpdated}</span>
+              <span
+                className="font-semibold"
+                style={{ color: theme.textPrimary }}
+              >
+                {lastUpdated}
+              </span>
             </p>
           )}
           <button
             onClick={() => fetchPrices(true)}
             disabled={refreshing}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-sm font-semibold text-gray-700 shadow-sm transition disabled:opacity-50"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition disabled:opacity-50"
+            style={{
+              background: isLightTheme ? "#ffffff" : "#1a1a1a",
+              border: `1px solid ${theme.border}`,
+              color: theme.textPrimary,
+            }}
           >
             <IconRefresh spin={refreshing} />
             {refreshing ? "Refreshing…" : "Refresh"}
@@ -1284,9 +1274,31 @@ export default function PriceManagement() {
         </div>
       </div>
 
-      {/* ── 1. Live market prices ── */}
+      {/* SSE error banner */}
+      {sseError && (
+        <div
+          className="flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold"
+          style={{
+            background: "#ef444415",
+            border: "1px solid #ef444430",
+            color: "#ef4444",
+          }}
+        >
+          <IconAlert />
+          Live feed error: {sseError}
+          <span className="font-normal ml-1 opacity-70">
+            {" "}
+            — prices shown are from last successful fetch and may be delayed.
+          </span>
+        </div>
+      )}
+
+      {/* Live Market Prices */}
       <section>
-        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+        <p
+          className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3"
+          style={{ color: theme.textMuted }}
+        >
           Live Market Prices
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -1296,9 +1308,7 @@ export default function PriceManagement() {
             usdOz={goldUSD_oz}
             subLabel="Pure 24K"
             icon={<IconGold />}
-            colorClass="text-yellow-600"
-            borderClass="border-yellow-200"
-            bgClass="bg-gradient-to-br from-yellow-50 to-amber-50"
+            iconColor="#f59e0b"
           />
           <PriceCard
             label="Gold 23.85 Karat"
@@ -1306,9 +1316,7 @@ export default function PriceManagement() {
             usdOz={gold2385_usd_oz}
             subLabel="Hallmark 23.85K"
             icon={<IconGold />}
-            colorClass="text-amber-600"
-            borderClass="border-amber-200"
-            bgClass="bg-gradient-to-br from-amber-50 to-orange-50"
+            iconColor="#d97706"
           />
           <PriceCard
             label="Silver 999"
@@ -1316,22 +1324,28 @@ export default function PriceManagement() {
             usdOz={silverUSD_oz}
             subLabel="Fine Silver"
             icon={<IconSilver />}
-            colorClass="text-slate-500"
-            borderClass="border-slate-200"
-            bgClass="bg-gradient-to-br from-slate-50 to-gray-100"
+            iconColor="#64748b"
           />
         </div>
       </section>
 
-      {/* ── 3. Current saved shop prices (SELL + BUY) ── */}
+      {/* Current Saved Shop Prices */}
       {(adjSellPrice_24k != null || adjBuyPrice_24k != null) && (
         <section>
-          <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+          <p
+            className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3"
+            style={{ color: theme.textMuted }}
+          >
             Your Current Shop Prices (Saved)
           </p>
-
-          <p className="text-xs font-semibold text-amber-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+          <p
+            className="text-xs font-semibold uppercase tracking-widest mb-2 flex items-center gap-1.5"
+            style={{ color: theme.primary }}
+          >
+            <span
+              className="w-2 h-2 rounded-full inline-block"
+              style={{ background: theme.primary }}
+            />
             Sell Prices — Customer Buys
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
@@ -1341,47 +1355,53 @@ export default function PriceManagement() {
                 price: adjSellPrice_24k,
                 diff: adj_diff_24k,
                 live: goldPKR_24k,
-                grad: "from-yellow-50 to-amber-100",
-                border: "border-yellow-200",
-                text: "text-yellow-700",
               },
               {
                 label: "23.85K — Sell Price",
                 price: adjSellPrice_2385k,
                 diff: adj_diff_2385k,
                 live: goldPKR_2385k,
-                grad: "from-amber-50 to-orange-100",
-                border: "border-amber-200",
-                text: "text-amber-700",
               },
               {
                 label: "Silver 999 — Sell Price",
                 price: adjSellPrice_silver,
                 diff: adj_diff_silver,
                 live: silverPKR,
-                grad: "from-slate-50 to-gray-100",
-                border: "border-slate-200",
-                text: "text-slate-700",
               },
-            ].map(({ label, price, diff, live: lv, grad, border, text }) => (
+            ].map(({ label, price, diff, live: lv }) => (
               <div
                 key={label}
-                className={`bg-linear-to-br ${grad} border ${border} rounded-2xl p-5`}
+                className="rounded-2xl p-5"
+                style={{
+                  background: isLightTheme ? theme.cardBg : theme.bg,
+                  border: `1px solid ${theme.border}`,
+                }}
               >
                 <p
-                  className={`text-xs font-bold uppercase tracking-widest ${text} mb-2`}
+                  className="text-[10px] font-bold uppercase tracking-widest mb-2"
+                  style={{ color: theme.primary }}
                 >
                   {label}
                 </p>
-                <p className="text-3xl font-bold text-gray-900">
+                <p
+                  className="text-3xl font-bold"
+                  style={{ color: theme.textPrimary }}
+                >
                   {price != null ? `PKR ${fmt(price)}` : "—"}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                  <span className="text-gray-600">
-                    Live: <span className="font-semibold">PKR {fmt(lv)}</span>
+                  <span style={{ color: theme.textMuted }}>
+                    Live:{" "}
+                    <span
+                      className="font-semibold"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      PKR {fmt(lv)}
+                    </span>
                   </span>
                   <span
-                    className={`font-semibold ${diff > 0 ? "text-emerald-700" : diff < 0 ? "text-red-600" : "text-gray-500"}`}
+                    className={`font-semibold ${diff > 0 ? "text-emerald-600" : diff < 0 ? "text-red-500" : ""}`}
+                    style={{ color: diff === 0 ? theme.textMuted : undefined }}
                   >
                     {diff === 0
                       ? "No markup"
@@ -1391,9 +1411,11 @@ export default function PriceManagement() {
               </div>
             ))}
           </div>
-
-          <p className="text-xs font-semibold text-blue-600 uppercase tracking-widest mb-2 flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-blue-400 inline-block" />
+          <p
+            className="text-xs font-semibold uppercase tracking-widest mb-2 flex items-center gap-1.5"
+            style={{ color: "#3b82f6" }}
+          >
+            <span className="w-2 h-2 rounded-full inline-block bg-blue-500" />
             Buy Prices — Customer Sells to Shop
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1403,47 +1425,53 @@ export default function PriceManagement() {
                 price: adjBuyPrice_24k,
                 diff: adj_buy_diff_24k,
                 live: goldPKR_24k,
-                grad: "from-blue-50 to-sky-100",
-                border: "border-blue-200",
-                text: "text-blue-700",
               },
               {
                 label: "23.85K — Buy Price",
                 price: adjBuyPrice_2385k,
                 diff: adj_buy_diff_2385k,
                 live: goldPKR_2385k,
-                grad: "from-sky-50 to-blue-100",
-                border: "border-sky-200",
-                text: "text-sky-700",
               },
               {
                 label: "Silver 999 — Buy Price",
                 price: adjBuyPrice_silver,
                 diff: adj_buy_diff_silver,
                 live: silverPKR,
-                grad: "from-cyan-50 to-blue-50",
-                border: "border-cyan-200",
-                text: "text-cyan-700",
               },
-            ].map(({ label, price, diff, live: lv, grad, border, text }) => (
+            ].map(({ label, price, diff, live: lv }) => (
               <div
                 key={label}
-                className={`bg-linear-to-br ${grad} border ${border} rounded-2xl p-5`}
+                className="rounded-2xl p-5"
+                style={{
+                  background: isLightTheme ? theme.cardBg : theme.bg,
+                  border: `1px solid ${theme.border}`,
+                }}
               >
                 <p
-                  className={`text-xs font-bold uppercase tracking-widest ${text} mb-2`}
+                  className="text-[10px] font-bold uppercase tracking-widest mb-2"
+                  style={{ color: "#3b82f6" }}
                 >
                   {label}
                 </p>
-                <p className="text-3xl font-bold text-gray-900">
+                <p
+                  className="text-3xl font-bold"
+                  style={{ color: theme.textPrimary }}
+                >
                   {price != null ? `PKR ${fmt(price)}` : "—"}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                  <span className="text-gray-600">
-                    Live: <span className="font-semibold">PKR {fmt(lv)}</span>
+                  <span style={{ color: theme.textMuted }}>
+                    Live:{" "}
+                    <span
+                      className="font-semibold"
+                      style={{ color: theme.textPrimary }}
+                    >
+                      PKR {fmt(lv)}
+                    </span>
                   </span>
                   <span
-                    className={`font-semibold ${diff < 0 ? "text-red-600" : diff > 0 ? "text-emerald-700" : "text-gray-500"}`}
+                    className={`font-semibold ${diff < 0 ? "text-red-500" : diff > 0 ? "text-emerald-600" : ""}`}
+                    style={{ color: diff === 0 ? theme.textMuted : undefined }}
                   >
                     {diff === 0
                       ? "No difference"
@@ -1456,30 +1484,36 @@ export default function PriceManagement() {
         </section>
       )}
 
-      {/* ── 4. Set gold markup — SELL + BUY tabs ── */}
+      {/* Set Gold Price Markup */}
       <SectionCard
         icon={
-          <span className="text-yellow-600">
+          <span style={{ color: "#f59e0b" }}>
             <IconGold />
           </span>
         }
-        iconBg="bg-yellow-50 border border-yellow-100"
+        iconBg={isLightTheme ? "#fef3c7" : "#2d2d2d"}
         title="Set Gold Price Markup"
         description="Set the sell price (what customers pay to buy gold) and the buy price (what shop pays when customers sell gold)."
       >
         <div className="mb-6">
           <PriceTypeTabs active={goldTab} onChange={setGoldTab} />
         </div>
-
         {goldTab === "sell" && (
           <>
-            <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5 text-xs text-amber-700 font-medium">
+            <div
+              className="flex items-start gap-2 rounded-xl px-4 py-3 mb-5 text-xs font-medium"
+              style={{
+                background: `${theme.primary}12`,
+                border: `1px solid ${theme.primary}25`,
+                color: theme.primary,
+              }}
+            >
               <IconInfo />
               Sell price = what the customer pays when buying gold from you.
               Saving notifies all active shop admins.
             </div>
             <form onSubmit={handleGoldSellUpdate}>
-              <div className="flex flex-wrap gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <DiffField
                   label="24K Sell Difference (PKR / tola)"
                   value={goldSellForm.diff_24k}
@@ -1505,7 +1539,8 @@ export default function PriceManagement() {
                 <button
                   type="submit"
                   disabled={goldSellSaving}
-                  className="px-7 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  className="flex-1 sm:flex-none px-7 py-3 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  style={{ background: theme.primary }}
                 >
                   {goldSellSaving ? "Saving…" : "Save Gold Sell Prices"}
                 </button>
@@ -1514,7 +1549,6 @@ export default function PriceManagement() {
                   onClick={async () => {
                     setGoldSellForm({ diff_24k: "", diff_2385k: "" });
                     setGoldSellErrors({});
-                    // Save zeros to backend
                     setGoldSellSaving(true);
                     try {
                       await saAPI.updatePriceDifference({
@@ -1535,7 +1569,12 @@ export default function PriceManagement() {
                       setGoldSellSaving(false);
                     }
                   }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition"
+                  className="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-semibold transition"
+                  style={{
+                    border: `1px solid ${theme.border}`,
+                    background: "transparent",
+                    color: theme.textMuted,
+                  }}
                 >
                   Reset to 0
                 </button>
@@ -1543,17 +1582,23 @@ export default function PriceManagement() {
             </form>
           </>
         )}
-
         {goldTab === "buy" && (
           <>
-            <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-5 text-xs text-blue-700 font-medium">
+            <div
+              className="flex items-start gap-2 rounded-xl px-4 py-3 mb-5 text-xs font-medium"
+              style={{
+                background: "#3b82f612",
+                border: "1px solid #3b82f625",
+                color: "#3b82f6",
+              }}
+            >
               <IconInfo />
               Buy price = what your shop pays when a customer sells gold to you.
               Usually a negative difference (below market). Saving notifies all
               active shop admins.
             </div>
             <form onSubmit={handleGoldBuyUpdate}>
-              <div className="flex flex-wrap gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <DiffField
                   label="24K Buy Difference (PKR / tola)"
                   value={goldBuyForm.buy_diff_24k}
@@ -1579,7 +1624,8 @@ export default function PriceManagement() {
                 <button
                   type="submit"
                   disabled={goldBuySaving}
-                  className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  className="flex-1 sm:flex-none px-7 py-3 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  style={{ background: "#3b82f6" }}
                 >
                   {goldBuySaving ? "Saving…" : "Save Gold Buy Prices"}
                 </button>
@@ -1608,7 +1654,12 @@ export default function PriceManagement() {
                       setGoldBuySaving(false);
                     }
                   }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition"
+                  className="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-semibold transition"
+                  style={{
+                    border: `1px solid ${theme.border}`,
+                    background: "transparent",
+                    color: theme.textMuted,
+                  }}
                 >
                   Reset to 0
                 </button>
@@ -1618,30 +1669,36 @@ export default function PriceManagement() {
         )}
       </SectionCard>
 
-      {/* ── 5. Set silver markup — SELL + BUY tabs ── */}
+      {/* Set Silver Price Markup */}
       <SectionCard
         icon={
-          <span className="text-slate-500">
+          <span style={{ color: "#64748b" }}>
             <IconSilver />
           </span>
         }
-        iconBg="bg-slate-50 border border-slate-200"
+        iconBg={isLightTheme ? "#f1f5f9" : "#2d2d2d"}
         title="Set Silver Price Markup"
         description="Set the sell price (what customers pay to buy silver) and the buy price (what shop pays when customers sell silver)."
       >
         <div className="mb-6">
           <PriceTypeTabs active={silverTab} onChange={setSilverTab} />
         </div>
-
         {silverTab === "sell" && (
           <>
-            <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5 text-xs text-amber-700 font-medium">
+            <div
+              className="flex items-start gap-2 rounded-xl px-4 py-3 mb-5 text-xs font-medium"
+              style={{
+                background: `${theme.primary}12`,
+                border: `1px solid ${theme.primary}25`,
+                color: theme.primary,
+              }}
+            >
               <IconInfo />
               Sell price = what the customer pays when buying silver from you.
               Saving notifies all active shop admins.
             </div>
             <form onSubmit={handleSilverSellUpdate}>
-              <div className="flex flex-wrap gap-6">
+              <div className="grid grid-cols-1 gap-5">
                 <DiffField
                   label="Silver Sell Difference (PKR / tola)"
                   value={silverSellInput}
@@ -1658,7 +1715,8 @@ export default function PriceManagement() {
                 <button
                   type="submit"
                   disabled={silverSellSaving}
-                  className="px-7 py-3 bg-slate-700 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  className="flex-1 sm:flex-none px-7 py-3 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  style={{ background: "#475569" }}
                 >
                   {silverSellSaving ? "Saving…" : "Save Silver Sell Price"}
                 </button>
@@ -1686,7 +1744,12 @@ export default function PriceManagement() {
                       setSilverSellSaving(false);
                     }
                   }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition"
+                  className="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-semibold transition"
+                  style={{
+                    border: `1px solid ${theme.border}`,
+                    background: "transparent",
+                    color: theme.textMuted,
+                  }}
                 >
                   Reset to 0
                 </button>
@@ -1694,17 +1757,23 @@ export default function PriceManagement() {
             </form>
           </>
         )}
-
         {silverTab === "buy" && (
           <>
-            <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-5 text-xs text-blue-700 font-medium">
+            <div
+              className="flex items-start gap-2 rounded-xl px-4 py-3 mb-5 text-xs font-medium"
+              style={{
+                background: "#3b82f612",
+                border: "1px solid #3b82f625",
+                color: "#3b82f6",
+              }}
+            >
               <IconInfo />
               Buy price = what your shop pays when a customer sells silver to
               you. Usually a negative difference (below market). Saving notifies
               all active shop admins.
             </div>
             <form onSubmit={handleSilverBuyUpdate}>
-              <div className="flex flex-wrap gap-6">
+              <div className="grid grid-cols-1 gap-5">
                 <DiffField
                   label="Silver Buy Difference (PKR / tola)"
                   value={silverBuyInput}
@@ -1721,7 +1790,8 @@ export default function PriceManagement() {
                 <button
                   type="submit"
                   disabled={silverBuySaving}
-                  className="px-7 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  className="flex-1 sm:flex-none px-7 py-3 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                  style={{ background: "#3b82f6" }}
                 >
                   {silverBuySaving ? "Saving…" : "Save Silver Buy Price"}
                 </button>
@@ -1749,7 +1819,12 @@ export default function PriceManagement() {
                       setSilverBuySaving(false);
                     }
                   }}
-                  className="px-5 py-3 border border-gray-200 hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition"
+                  className="flex-1 sm:flex-none px-5 py-3 rounded-xl text-sm font-semibold transition"
+                  style={{
+                    border: `1px solid ${theme.border}`,
+                    background: "transparent",
+                    color: theme.textMuted,
+                  }}
                 >
                   Reset to 0
                 </button>
@@ -1759,47 +1834,78 @@ export default function PriceManagement() {
         )}
       </SectionCard>
 
-      {/* ── 6. Currency exchange rates — SELL + BUY tabs ── */}
-      <section className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-gray-100">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-              <IconCurrency />
+      {/* Currency Exchange Rates - Fully scrollable table on all screens */}
+      <section
+        className="rounded-2xl overflow-hidden"
+        style={{
+          background: isLightTheme ? theme.cardBg : theme.bg,
+          border: `1px solid ${theme.border}`,
+        }}
+      >
+        <div className="p-4 sm:p-6 border-b" style={{ borderColor: theme.border }}>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                style={{
+                  background: "#3b82f618",
+                  border: "1px solid #3b82f625",
+                  color: "#3b82f6",
+                }}
+              >
+                <IconCurrency />
+              </div>
+              <div>
+                <h2
+                  className="text-base font-bold"
+                  style={{ color: theme.textPrimary }}
+                >
+                  Currency Exchange Rates
+                </h2>
+                <p
+                  className="text-sm mt-0.5"
+                  style={{ color: theme.textMuted }}
+                >
+                  Live interbank rates · Set sell & buy differences separately.
+                </p>
+              </div>
             </div>
-            <div className="flex-1">
-              <h2 className="text-base font-bold text-gray-900">
-                Currency Exchange Rates
-              </h2>
-              <p className="text-sm text-gray-500 mt-0.5">
-                Live interbank rates · Set sell & buy differences separately.
-              </p>
-            </div>
-            <div className="shrink-0">
+            <div className="w-full sm:w-auto">
               <PriceTypeTabs active={currencyTab} onChange={setCurrencyTab} />
             </div>
           </div>
         </div>
 
-        {/* ── Currency SELL tab ── */}
         {currencyTab === "sell" && (
           <>
-            <div className="px-6 py-3 bg-amber-50 border-b border-amber-100">
-              <p className="text-xs text-amber-700 font-medium flex items-center gap-1.5">
-                <IconInfo />
-                Sell rate = the rate at which customers buy foreign currency
-                from you (customer pays this rate).
-              </p>
+            <div
+              className="px-4 sm:px-6 py-3 border-b text-xs font-medium flex items-center gap-1.5"
+              style={{
+                background: `${theme.primary}08`,
+                borderColor: theme.border,
+                color: theme.primary,
+              }}
+            >
+              <IconInfo />
+              Sell rate = the rate at which customers buy foreign currency from
+              you (customer pays this rate).
             </div>
-
-            {/* Action Buttons */}
-            <div className="px-6 py-4 bg-gray-50/50 border-b border-gray-100 flex items-center justify-end gap-3">
+            <div
+              className="px-4 sm:px-6 py-4 flex flex-wrap items-center justify-end gap-3"
+              style={{ borderBottom: `1px solid ${theme.border}` }}
+            >
               <button
                 type="button"
                 onClick={handleCurrencySellResetAll}
                 disabled={
                   currencySellUpdateAllSaving || currencySellResetAllSaving
                 }
-                className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition disabled:opacity-50"
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold transition disabled:opacity-50"
+                style={{
+                  border: `1px solid ${theme.border}`,
+                  background: "transparent",
+                  color: theme.textMuted,
+                }}
               >
                 {currencySellResetAllSaving ? "Resetting…" : "Reset All to 0"}
               </button>
@@ -1809,19 +1915,19 @@ export default function PriceManagement() {
                 disabled={
                   currencySellUpdateAllSaving || currencySellResetAllSaving
                 }
-                className="px-6 py-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                className="flex-1 sm:flex-none px-6 py-2 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                style={{ background: theme.primary }}
               >
                 {currencySellUpdateAllSaving
                   ? "Updating…"
                   : "Update All Sell Rates"}
               </button>
             </div>
-
-            {/* Desktop */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
+            {/* Scrollable table container - horizontal scroll on any screen */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm" style={{ minWidth: "800px" }}>
+                <thead>
+                  <tr style={{ borderBottom: `1px solid ${theme.border}` }}>
                     {[
                       "Currency",
                       "Live Rate (PKR)",
@@ -1832,14 +1938,15 @@ export default function PriceManagement() {
                     ].map((h) => (
                       <th
                         key={h}
-                        className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap"
+                        className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest"
+                        style={{ color: theme.textMuted }}
                       >
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody>
                   {currencyRows.map(({ code, meta, liveRate }) => (
                     <CurrencyTableRow
                       key={code}
@@ -1863,50 +1970,40 @@ export default function PriceManagement() {
                 </tbody>
               </table>
             </div>
-            {/* Mobile */}
-            <div className="md:hidden divide-y divide-gray-100">
-              {currencyRows.map(({ code, meta, liveRate }) => (
-                <CurrencyMobileRow
-                  key={code}
-                  code={code}
-                  meta={meta}
-                  liveRate={liveRate}
-                  goldPKR_24k={goldPKR_24k}
-                  inputVal={currencySellForm[code] ?? ""}
-                  accentColor="amber"
-                  saving={currencySellSaving[code]}
-                  onInputChange={(v) =>
-                    setCurrencySellForm((f) => ({ ...f, [code]: v }))
-                  }
-                  onSave={() => handleCurrencySellUpdate(code)}
-                  rateLabel="sell"
-                />
-              ))}
-            </div>
           </>
         )}
 
-        {/* ── Currency BUY tab ── */}
         {currencyTab === "buy" && (
           <>
-            <div className="px-6 py-3 bg-blue-50 border-b border-blue-100">
-              <p className="text-xs text-blue-700 font-medium flex items-center gap-1.5">
-                <IconInfo />
-                Buy rate = the rate at which your shop buys foreign currency
-                from customers (shop pays this rate to customer). Usually lower
-                than the sell rate.
-              </p>
+            <div
+              className="px-4 sm:px-6 py-3 border-b text-xs font-medium flex items-center gap-1.5"
+              style={{
+                background: "#3b82f608",
+                borderColor: theme.border,
+                color: "#3b82f6",
+              }}
+            >
+              <IconInfo />
+              Buy rate = the rate at which your shop buys foreign currency from
+              customers (shop pays this rate to customer). Usually lower than
+              the sell rate.
             </div>
-
-            {/* Action Buttons */}
-            <div className="px-6 py-4 bg-gray-50/50 border-b border-gray-100 flex items-center justify-end gap-3">
+            <div
+              className="px-4 sm:px-6 py-4 flex flex-wrap items-center justify-end gap-3"
+              style={{ borderBottom: `1px solid ${theme.border}` }}
+            >
               <button
                 type="button"
                 onClick={handleCurrencyBuyResetAll}
                 disabled={
                   currencyBuyUpdateAllSaving || currencyBuyResetAllSaving
                 }
-                className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-50 text-gray-600 font-semibold text-sm rounded-xl transition disabled:opacity-50"
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl text-sm font-semibold transition disabled:opacity-50"
+                style={{
+                  border: `1px solid ${theme.border}`,
+                  background: "transparent",
+                  color: theme.textMuted,
+                }}
               >
                 {currencyBuyResetAllSaving ? "Resetting…" : "Reset All to 0"}
               </button>
@@ -1916,18 +2013,18 @@ export default function PriceManagement() {
                 disabled={
                   currencyBuyUpdateAllSaving || currencyBuyResetAllSaving
                 }
-                className="px-6 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                className="flex-1 sm:flex-none px-6 py-2 disabled:opacity-50 text-white font-bold text-sm rounded-xl shadow-sm transition"
+                style={{ background: "#3b82f6" }}
               >
                 {currencyBuyUpdateAllSaving
                   ? "Updating…"
                   : "Update All Buy Rates"}
               </button>
             </div>
-            {/* Desktop */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm" style={{ minWidth: "800px" }}>
+                <thead>
+                  <tr style={{ borderBottom: `1px solid ${theme.border}` }}>
                     {[
                       "Currency",
                       "Live Rate (PKR)",
@@ -1938,14 +2035,15 @@ export default function PriceManagement() {
                     ].map((h) => (
                       <th
                         key={h}
-                        className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-400 whitespace-nowrap"
+                        className="text-left px-5 py-3.5 text-xs font-bold uppercase tracking-widest"
+                        style={{ color: theme.textMuted }}
                       >
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody>
                   {currencyRows.map(({ code, meta, liveRate }) => (
                     <CurrencyTableRow
                       key={code}
@@ -1969,36 +2067,19 @@ export default function PriceManagement() {
                 </tbody>
               </table>
             </div>
-            {/* Mobile */}
-            <div className="md:hidden divide-y divide-gray-100">
-              {currencyRows.map(({ code, meta, liveRate }) => (
-                <CurrencyMobileRow
-                  key={code}
-                  code={code}
-                  meta={meta}
-                  liveRate={liveRate}
-                  goldPKR_24k={goldPKR_24k}
-                  inputVal={currencyBuyForm[code] ?? ""}
-                  accentColor="blue"
-                  saving={currencyBuySaving[code]}
-                  onInputChange={(v) =>
-                    setCurrencyBuyForm((f) => ({ ...f, [code]: v }))
-                  }
-                  onSave={() => handleCurrencyBuyUpdate(code)}
-                  rateLabel="buy"
-                />
-              ))}
-            </div>
           </>
         )}
       </section>
 
-      {/* ── 2. Gold in all currencies ── */}
+      {/* Gold / Silver in All Currencies (grid remains responsive) */}
       {(goldPKR_24k != null || silverPKR != null) && (
         <section>
           {goldPKR_24k != null && (
             <>
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+              <p
+                className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3"
+                style={{ color: theme.textMuted }}
+              >
                 Gold 24K in All Currencies (per tola)
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
@@ -2008,27 +2089,44 @@ export default function PriceManagement() {
                   return (
                     <div
                       key={code}
-                      className="bg-white border border-yellow-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center"
+                      className="rounded-2xl p-4 text-center transition hover:-translate-y-0.5"
+                      style={{
+                        background: isLightTheme ? theme.cardBg : theme.bg,
+                        border: `1px solid ${theme.border}`,
+                      }}
                     >
                       <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                      <p
+                        className="text-[10px] font-bold uppercase tracking-widest"
+                        style={{ color: theme.textMuted }}
+                      >
                         {code}
                       </p>
-                      <p className="text-lg font-bold text-gray-900 mt-1.5">
+                      <p
+                        className="text-lg font-bold mt-1.5"
+                        style={{ color: theme.textPrimary }}
+                      >
                         {meta.symbol}
                         {fmt(goldPKR_24k / liveRate, 2)}
                       </p>
-                      <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+                      <p
+                        className="text-[11px] mt-0.5"
+                        style={{ color: theme.textMuted }}
+                      >
+                        per tola
+                      </p>
                     </div>
                   );
                 })}
               </div>
             </>
           )}
-
           {goldPKR_2385k != null && (
             <>
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+              <p
+                className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3"
+                style={{ color: theme.textMuted }}
+              >
                 Gold 23.85K in All Currencies (per tola)
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
@@ -2038,27 +2136,44 @@ export default function PriceManagement() {
                   return (
                     <div
                       key={code}
-                      className="bg-white border border-amber-100 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center"
+                      className="rounded-2xl p-4 text-center transition hover:-translate-y-0.5"
+                      style={{
+                        background: isLightTheme ? theme.cardBg : theme.bg,
+                        border: `1px solid ${theme.border}`,
+                      }}
                     >
                       <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                      <p
+                        className="text-[10px] font-bold uppercase tracking-widest"
+                        style={{ color: theme.textMuted }}
+                      >
                         {code}
                       </p>
-                      <p className="text-lg font-bold text-gray-900 mt-1.5">
+                      <p
+                        className="text-lg font-bold mt-1.5"
+                        style={{ color: theme.textPrimary }}
+                      >
                         {meta.symbol}
                         {fmt(goldPKR_2385k / liveRate, 2)}
                       </p>
-                      <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+                      <p
+                        className="text-[11px] mt-0.5"
+                        style={{ color: theme.textMuted }}
+                      >
+                        per tola
+                      </p>
                     </div>
                   );
                 })}
               </div>
             </>
           )}
-
           {silverPKR != null && (
             <>
-              <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-3">
+              <p
+                className="text-[10px] font-bold uppercase tracking-[0.2em] mb-3"
+                style={{ color: theme.textMuted }}
+              >
                 Silver 999 in All Currencies (per tola)
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -2068,17 +2183,32 @@ export default function PriceManagement() {
                   return (
                     <div
                       key={code}
-                      className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm hover:shadow-md transition text-center"
+                      className="rounded-2xl p-4 text-center transition hover:-translate-y-0.5"
+                      style={{
+                        background: isLightTheme ? theme.cardBg : theme.bg,
+                        border: `1px solid ${theme.border}`,
+                      }}
                     >
                       <p className="text-2xl mb-1 leading-none">{meta.flag}</p>
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                      <p
+                        className="text-[10px] font-bold uppercase tracking-widest"
+                        style={{ color: theme.textMuted }}
+                      >
                         {code}
                       </p>
-                      <p className="text-lg font-bold text-gray-900 mt-1.5">
+                      <p
+                        className="text-lg font-bold mt-1.5"
+                        style={{ color: theme.textPrimary }}
+                      >
                         {meta.symbol}
                         {fmt(silverPKR / liveRate, 2)}
                       </p>
-                      <p className="text-xs text-gray-400 mt-0.5">per tola</p>
+                      <p
+                        className="text-[11px] mt-0.5"
+                        style={{ color: theme.textMuted }}
+                      >
+                        per tola
+                      </p>
                     </div>
                   );
                 })}
@@ -2088,11 +2218,11 @@ export default function PriceManagement() {
         </section>
       )}
 
-      <Toast
-        msg={toast.msg}
-        type={toast.type}
-        onClose={() => setToast({ msg: "", type: "success" })}
-      />
+    <Toast
+  msg={toast.msg}
+  type={toast.type}
+  onClose={handleToastClose}
+/>
     </div>
   );
 }

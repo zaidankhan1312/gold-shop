@@ -12,6 +12,7 @@ import {
   getPendingCustomers,
   getAllCustomers,
   trustCustomer,
+  untrustCustomer,
   flagCustomer,
   getOrders,
   approveOrder,
@@ -25,15 +26,25 @@ import {
   getAnalytics,
   getNotifications,
   markNotificationRead,
+  deleteNotification,
   markAllNotificationsRead,
   getWhatsAppLink,
   deleteOrder,
   deleteCustomer,
-  updatePicture
+  updatePicture,
+  getShopRegistrations,
+  approveShopRegistration,
+  rejectShopRegistration,
+  unflagCustomer,
+  getAdminLivePriceStream, 
 } from '../controllers/adminController.js';
 
 const router = express.Router();
 router.use(protect, adminOnly);
+
+
+
+router.get('/prices/stream', getAdminLivePriceStream); 
 
 // Dashboard
 router.get('/dashboard', getDashboard);
@@ -46,10 +57,16 @@ router.put('/settings', upload.single('logo'), updateShopSettings);
 
 // Customer management
 router.get('/customers/pending', getPendingCustomers);
+router.get('/registrations', getShopRegistrations);
 router.get('/customers', getAllCustomers);
 router.put('/customers/:id/trust', trustCustomer);
+router.put('/customers/:id/untrust', untrustCustomer);
+
 router.put('/customers/:id/flag', flagCustomer);
 router.delete('/customers/:id', deleteCustomer);
+router.put('/registrations/:id/approve', approveShopRegistration);
+router.put('/registrations/:id/reject', rejectShopRegistration);
+router.put('/customers/:id/unflag', unflagCustomer);
 
 // Order management
 router.get('/orders', getOrders);
@@ -69,10 +86,12 @@ router.put('/pictures/:id', updatePicture);
 // Analytics
 router.get('/analytics', getAnalytics);
 
+
 // Notifications
 router.get('/notifications', getNotifications);
 router.put('/notifications/:id/read', markNotificationRead);
 router.put('/notifications/read-all', markAllNotificationsRead);
+router.delete('/notifications/:id', deleteNotification); 
 
 // WhatsApp
 router.post('/whatsapp-link', getWhatsAppLink);

@@ -235,3 +235,133 @@ export const getShopDetail = async (req, res) => {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 };
+
+// ─── PUBLIC SSE LIVE PRICE STREAM (30-second real-time updates) ──────────────
+export const getPublicLivePriceStream = async (req, res) => {
+  // Set SSE headers - prevents buffering and keeps connection alive
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('Access-Control-Allow-Origin', process.env.FRONTEND_URL || '*');
+  res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx/proxy buffering
+  res.flushHeaders();
+  
+  // Send initial connection confirmation
+  res.write(':connected\n\n');
+  
+  if (res.socket) {
+    res.socket.setNoDelay(true);
+    res.socket.setTimeout(0);
+  }
+  
+  let intervalId = null;
+  let heartbeatId = null;
+  let isClosed = false;
+  
+  const sendPrices = async () => {
+    if (isClosed) return;
+    
+    try {
+      // Force fresh fetch for public SSE (bypasses 5-minute cache)
+      const livePrices = await fetchAllPrices({ forceFresh: true });
+      
+      const formattedPrices = {
+        gold: {
+          priceUSD: livePrices.gold.priceUSD,
+          per_tola_PKR_24k: livePrices.gold.pricePerTolaPKR,
+          per_tola_PKR_2385k: livePrices.gold.price2385PerTolaPKR,
+        },
+        silver: {
+          priceUSD: livePrices.silver.priceUSD,
+          per_tola_PKR: livePrices.silver.pricePerTolaPKR,
+        },
+        currencies: Object.fromEntries(
+          Object.entries(livePrices.currencies).map(([code, data]) => [
+            code,
+            {
+              rate: data.rate,
+              name: data.name,
+              symbol: data.symbol,
+            }
+          ])
+        ),
+        timestamp: livePrices.timestamp,
+      };
+      
+      res.write(`data: ${JSON.stringify(formattedPrices)}\n\n`);
+      
+    } catch (err) {
+      console.error('SSE price fetch error:', err.message);
+      if (!isClosed) {
+        res.write(`data: ${JSON.stringify({ error: 'Price feed temporarily unavailable' })}\n\n`);
+      }
+    }
+  };
+  
+  // Send first update immediately
+  await sendPrices();
+  
+  // Push updates every 30 seconds
+  intervalId = setInterval(sendPrices, 30_000);
+  
+  // Send heartbeat every 15 seconds to keep connection alive through proxies
+  heartbeatId = setInterval(() => {
+    if (!isClosed) {
+      res.write(':heartbeat\n\n');
+    }
+  }, 15_000);
+  
+  // Clean up when client disconnects
+  req.on('close', () => {
+    isClosed = true;
+    if (intervalId) clearInterval(intervalId);
+    if (heartbeatId) clearInterval(heartbeatId);
+    console.log('Public SSE connection closed');
+  });
+};
+
+
+
+// ─── GET PUBLIC LIVE PRICES FOR HOMEPAGE (No auth required) ──────────────────
+export const getPublicLivePrices = async (req, res) => {
+  try {
+    const livePrices = await fetchAllPrices();
+    
+    // Format prices for public display (no admin diffs)
+    const formattedPrices = {
+      gold: {
+        priceUSD: livePrices.gold.priceUSD,
+        per_tola_PKR_24k: livePrices.gold.pricePerTolaPKR,
+        per_tola_PKR_2385k: livePrices.gold.price2385PerTolaPKR,
+      },
+      silver: {
+        priceUSD: livePrices.silver.priceUSD,
+        per_tola_PKR: livePrices.silver.pricePerTolaPKR,
+      },
+      currencies: Object.fromEntries(
+        Object.entries(livePrices.currencies).map(([code, data]) => [
+          code,
+          {
+            rate: data.rate,
+            name: data.name,
+            symbol: data.symbol,
+          }
+        ])
+      ),
+      timestamp: livePrices.timestamp,
+    };
+    
+    res.status(200).json({
+      success: true,
+      prices: formattedPrices,
+      lastUpdated: livePrices.timestamp,
+    });
+  } catch (error) {
+    console.error('getPublicLivePrices error:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Failed to fetch live prices',
+      error: error.message 
+    });
+  }
+};

@@ -1,599 +1,720 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useTheme } from '../../contexts/ThemeContext';
 import { publicAPI } from '../../services/publicApi';
 import { placeOrder, getProfile } from '../../services/customerApi';
 import Navbar from '../../components/HomePage/Navbar';
 import Footer from '../../components/HomePage/Footer';
 
-// ── Icons ─────────────────────────────────────────────────
-const Icon = ({ d, size = 20, stroke = 1.5, className = '' }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round"
-    className={className}>
-    <path d={d} />
-  </svg>
-);
-const icons = {
-  user:     'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
-  phone:    'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.06 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.09 8.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z',
-  mail:     'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2zM22 6l-10 7L2 6',
-  map:      'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0zM12 10m-3 0a3 3 0 1 0 6 0 3 3 0 0 0-6 0',
-  home:     'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10',
-  scale:    'M12 3v18M8 7l-4 5h16l-4-5M5 20h14',
-  shield:   'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
-  check:    'M20 6L9 17l-5-5',
-  arrow:    'M19 12H5M12 19l-7-7 7-7',
-  cart:     'M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0',
-  dollar:   'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6',
-  info:     'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 8h.01M11 12h1v4h1',
-  whatsapp: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z',
-  send:     'M22 2L11 13M22 2L15 22l-4-9-9-4 19-7z',
-  star:     'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
-};
+// ─── Constants ────────────────────────────────────────────────────────────────
+const TOLA_GRAMS  = 11.664;
+const MASHA_GRAMS = TOLA_GRAMS / 12;
+const RATTI_GRAMS = TOLA_GRAMS / 96;
+const SUBMIT_COOLDOWN_MS = 3000;
 
-// ── Constants ─────────────────────────────────────────────
-const METALS = [
-  { value: 'gold', label: 'Gold', emoji: '🪙', desc: 'Precious metal' },
-  { value: 'silver', label: 'Silver', emoji: '🥈', desc: 'Precious metal' },
-  { value: 'currency', label: 'Currency', emoji: '💱', desc: 'Foreign exchange' },
-];
-const CURRENCIES = [
-  { value: 'USD', label: 'US Dollar', flag: '🇺🇸', symbol: '$' },
-  { value: 'SAR', label: 'Saudi Riyal', flag: '🇸🇦', symbol: '﷼' },
-  { value: 'AED', label: 'UAE Dirham', flag: '🇦🇪', symbol: 'د.إ' },
-  { value: 'EUR', label: 'Euro', flag: '🇪🇺', symbol: '€' },
-  { value: 'GBP', label: 'British Pound', flag: '🇬🇧', symbol: '£' },
-];
 const UNITS = [
-  { value: 'tola', label: 'Tola', sub: '11.66g' },
-  { value: 'gram', label: 'Gram', sub: '0.086 tola' },
+  { value: 'tola',  label: 'Tola',  grams: TOLA_GRAMS,  abbr: 'T'  },
+  { value: 'masha', label: 'Masha', grams: MASHA_GRAMS,  abbr: 'M'  },
+  { value: 'ratti', label: 'Ratti', grams: RATTI_GRAMS,  abbr: 'Ra' },
+  { value: 'gram',  label: 'Gram',  grams: 1,            abbr: 'g'  },
 ];
+
+const CURRENCIES = [
+  { value: 'USD', label: 'US Dollar',     flag: '🇺🇸', symbol: '$'    },
+  { value: 'SAR', label: 'Saudi Riyal',   flag: '🇸🇦', symbol: '﷼'   },
+  { value: 'AED', label: 'UAE Dirham',    flag: '🇦🇪', symbol: 'د.إ' },
+  { value: 'EUR', label: 'Euro',          flag: '🇪🇺', symbol: '€'   },
+  { value: 'GBP', label: 'British Pound', flag: '🇬🇧', symbol: '£'   },
+  { value: 'CHF', label: 'Swiss Franc',   flag: '🇨🇭', symbol: '₣'   },
+];
+
 const PAYMENT_METHODS = [
-  { value: 'cash', label: 'Cash', emoji: '💵', desc: 'In person' },
-  { value: 'bank', label: 'Bank Transfer', emoji: '🏦', desc: 'Wire transfer' },
-  { value: 'online', label: 'Online', emoji: '📱', desc: 'Digital payment' },
+  { value: 'cash',   label: 'Cash',          icon: '💵' },
+  { value: 'bank',   label: 'Bank Transfer',  icon: '🏦' },
+  { value: 'online', label: 'Online',         icon: '📱' },
 ];
 
-// ── Design Tokens ─────────────────────────────────────────
-const T = {
-  bg:       '#09080A',
-  bgCard:   '#111014',
-  bgInput:  '#0D0C10',
-  border:   'rgba(180,148,72,0.12)',
-  borderHover: 'rgba(180,148,72,0.28)',
-  gold:     '#C9A84C',
-  goldDim:  '#8B6428',
-  goldGlow: 'rgba(201,168,76,0.18)',
-  teal:     '#5BA89A',
-  tealDim:  '#37685F',
-  tealGlow: 'rgba(91,168,154,0.18)',
-  text:     '#EDE6D6',
-  textMid:  '#9A8C72',
-  textDim:  '#5A5040',
-  danger:   '#E05A4E',
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+const toGrams = (qty, unit) => {
+  const m = UNITS.find(u => u.value === unit)?.grams ?? 1;
+  return parseFloat((qty * m).toFixed(6));
 };
 
-// ── Micro-components ──────────────────────────────────────
-const Label = ({ children }) => (
-  <p style={{
-    fontSize: 10, fontWeight: 700, letterSpacing: '0.12em',
-    textTransform: 'uppercase', color: T.textDim, marginBottom: 10,
-  }}>{children}</p>
-);
+const decomposeGrams = (grams) => {
+  if (!grams || grams <= 0) return { tola: 0, masha: 0, ratti: 0, gram: 0 };
+  const totalRatti = grams / RATTI_GRAMS;
+  const tola       = Math.floor(totalRatti / 96);
+  const remaining  = totalRatti - tola * 96;
+  const masha      = Math.floor(remaining / 8);
+  const ratti      = Math.min(Math.max(0, Math.round(remaining - masha * 8)), 7);
+  return { tola, masha, ratti, gram: parseFloat(grams.toFixed(4)) };
+};
 
-const InputField = ({ icon, ...props }) => (
-  <div style={{ position: 'relative' }}>
-    {icon && (
-      <span style={{
-        position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)',
-        color: T.textDim, display: 'flex', pointerEvents: 'none',
-      }}>
-        <Icon d={icons[icon]} size={16} />
-      </span>
-    )}
-    <input
-      style={{
-        width: '100%', boxSizing: 'border-box',
-        paddingLeft: icon ? 42 : 16, paddingRight: 16, paddingTop: 13, paddingBottom: 13,
-        background: T.bgInput, border: `1px solid ${T.border}`,
-        borderRadius: 12, color: T.text, fontSize: 14, outline: 'none',
-        transition: 'border-color 0.2s, box-shadow 0.2s',
-        fontFamily: 'inherit',
-      }}
-      onFocus={e => {
-        e.target.style.borderColor = T.borderHover;
-        e.target.style.boxShadow = `0 0 0 3px ${T.goldGlow}`;
-      }}
-      onBlur={e => {
-        e.target.style.borderColor = T.border;
-        e.target.style.boxShadow = 'none';
-      }}
-      {...props}
-    />
-  </div>
-);
+const formatPKR = (n, showDecimals = true) => {
+  if (n == null || isNaN(n)) return 'PKR —';
+  if (showDecimals) {
+    return 'PKR ' + Number(n).toLocaleString('en-PK', { 
+      minimumFractionDigits: 2, 
+      maximumFractionDigits: 2 
+    });
+  }
+  return 'PKR ' + Math.round(n).toLocaleString('en-PK');
+};
 
-const Card = ({ children, style = {} }) => (
-  <div style={{
-    background: T.bgCard, borderRadius: 20,
-    border: `1px solid ${T.border}`,
-    padding: '24px 28px',
-    ...style,
-  }}>
-    {children}
-  </div>
-);
+const buildQuantityDisplay = (tola, masha, ratti, grams) => {
+  const parts = [];
+  if (tola  > 0) parts.push(`${tola}T`);
+  if (masha > 0) parts.push(`${masha}M`);
+  if (ratti > 0) parts.push(`${ratti}Ra`);
+  if (!parts.length) parts.push('0T');
+  return `${parts.join(' ')} (${grams.toFixed(4)} g)`;
+};
 
-const SectionHeader = ({ iconKey, title, badge }) => (
-  <div style={{
-    display: 'flex', alignItems: 'center', gap: 10,
-    borderBottom: `1px solid ${T.border}`, paddingBottom: 16, marginBottom: 24,
-  }}>
-    <span style={{ color: T.gold, display: 'flex' }}>
-      <Icon d={icons[iconKey]} size={18} />
-    </span>
-    <span style={{
-      fontSize: 11, fontWeight: 700, letterSpacing: '0.1em',
-      textTransform: 'uppercase', color: T.textMid,
-    }}>{title}</span>
-    {badge && (
-      <span style={{
-        marginLeft: 'auto', fontSize: 10, fontWeight: 700,
-        letterSpacing: '0.1em', textTransform: 'uppercase',
-        padding: '4px 10px', borderRadius: 8,
-        background: badge.bg, color: badge.color,
-      }}>{badge.label}</span>
-    )}
-  </div>
-);
+const validatePhone = (phone) => {
+  const d = phone.replace(/\D/g, '');
+  if (!d.length)           return { isValid: false, message: 'Phone number is required' };
+  if (d.length !== 11)     return { isValid: false, message: 'Must be 11 digits (e.g., 03001234567)' };
+  if (!d.startsWith('03')) return { isValid: false, message: 'Must start with 03' };
+  return { isValid: true, message: '' };
+};
 
-// Compact horizontal chip — emoji/icon + label in a row
-const Chip = ({ selected, onClick, accent = T.gold, left, label, sub, right, style = {} }) => (
-  <button type="button" onClick={onClick} style={{
-    display: 'flex', alignItems: 'center', gap: 9,
-    padding: '9px 14px', borderRadius: 10, cursor: 'pointer',
-    background: selected ? `${accent}12` : T.bgInput,
-    border: `1px solid ${selected ? `${accent}45` : T.border}`,
-    outline: 'none', transition: 'all 0.15s',
-    boxShadow: selected ? `0 2px 12px ${accent}14` : 'none',
-    ...style,
-  }}
-  onMouseEnter={e => { if (!selected) { e.currentTarget.style.borderColor = T.borderHover; e.currentTarget.style.background = 'rgba(255,255,255,0.03)'; } }}
-  onMouseLeave={e => { if (!selected) { e.currentTarget.style.borderColor = T.border; e.currentTarget.style.background = T.bgInput; } }}>
-    {left && <span style={{ fontSize: 17, lineHeight: 1, flexShrink: 0 }}>{left}</span>}
-    <span style={{ flex: 1, textAlign: 'left' }}>
-      <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: selected ? T.text : T.textMid, lineHeight: 1.2 }}>{label}</span>
-      {sub && <span style={{ display: 'block', fontSize: 10, color: T.textDim, marginTop: 2 }}>{sub}</span>}
-    </span>
-    {right && <span style={{ fontSize: 11, fontFamily: 'monospace', fontWeight: 600, color: accent, flexShrink: 0 }}>{right}</span>}
-    {selected && (
-      <span style={{
-        width: 16, height: 16, borderRadius: '50%', flexShrink: 0,
-        background: `${accent}22`, border: `1px solid ${accent}60`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-      }}>
-        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 6L9 17l-5-5" />
-        </svg>
-      </span>
-    )}
-  </button>
-);
+// ─── Theme style builder ───────────────────────────────────────────────────────
+const useOrderStyles = (theme, isBuy, isLight) => {
+  return useMemo(() => {
+    const accent = isBuy ? theme.primary : (isLight ? theme.primaryDark : theme.primaryLight);
+    return {
+      accent,
+      accentMuted:        `${accent}20`,
+      accentBorder:       `${accent}40`,
+      pageBg:             theme.bg,
+      cardBg:             isLight ? theme.cardBg : `${theme.cardBg}dd`,
+      cardBorder:         theme.border,
+      textPrimary:        theme.textPrimary,
+      textMuted:          theme.textMuted,
+      inputBg:            isLight ? '#ffffff' : `${theme.bg}bb`,
+      inputBorder:        theme.border,
+      inputFocusBorder:   theme.primary,
+      chipSelected:       `${accent}18`,
+      chipSelectedBorder: `${accent}60`,
+      chipSelectedText:   accent,
+      chipBase:           isLight ? '#f0f0f0' : `${theme.cardBg}cc`,
+      chipBaseBorder:     theme.border,
+      chipBaseText:       theme.textPrimary,
+      submitBg:           theme.primary,
+      submitText:         isLight ? '#ffffff' : theme.logoText,
+      glowColor:          theme.primary,
+    };
+  }, [theme, isBuy, isLight]);
+};
 
-// ── Toast Container ───────────────────────────────────────
-const ToastContainer = ({ toasts }) => (
-  <div style={{
-    position: 'fixed', top: 24, right: 24, zIndex: 9999,
-    display: 'flex', flexDirection: 'column', gap: 10,
-    pointerEvents: 'none',
-  }}>
-    {toasts.map(t => (
-      <div key={t.id} style={{
-        padding: '12px 18px', borderRadius: 12, minWidth: 260, maxWidth: 360,
-        background: t.type === 'error'
-          ? 'rgba(224,90,78,0.97)'
-          : t.type === 'success'
-          ? 'rgba(91,168,154,0.97)'
-          : 'rgba(201,168,76,0.97)',
-        color: '#fff', fontSize: 13, fontWeight: 500, lineHeight: 1.5,
-        boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
-        border: '1px solid rgba(255,255,255,0.15)',
-        animation: 'fadeUp 0.3s ease both',
-        display: 'flex', alignItems: 'center', gap: 10,
-        backdropFilter: 'blur(8px)',
-        pointerEvents: 'auto',
-      }}>
-        <span style={{ fontSize: 16 }}>
-          {t.type === 'error' ? '⚠️' : t.type === 'success' ? '✅' : 'ℹ️'}
-        </span>
-        {t.message}
+// ─── Sub-components ───────────────────────────────────────────────────────────
+
+function FieldLabel({ children, required, styles }) {
+  return (
+    <label style={{ color: styles.textPrimary }}
+      className="block text-sm font-semibold tracking-wide uppercase mb-2">
+      {children}
+      {required && <span style={{ color: styles.accent }} className="ml-1">*</span>}
+    </label>
+  );
+}
+
+function StyledInput({ icon, error, styles, className = '', ...props }) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div className={className}>
+      <div className="relative">
+        {icon && (
+          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-base pointer-events-none"
+            style={{ color: styles.accent }}>
+            {icon}
+          </span>
+        )}
+        <input
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={{
+            background:  styles.inputBg,
+            borderColor: error ? '#ef4444' : focused ? styles.inputFocusBorder : styles.inputBorder,
+            color:       styles.textPrimary,
+            boxShadow:   focused ? `0 0 0 3px ${styles.inputFocusBorder}25` : 'none',
+          }}
+          className={`w-full border rounded-xl text-base font-medium placeholder-stone-400
+            transition-all duration-200 outline-none
+            ${icon ? 'pl-10' : 'pl-4'} pr-4 py-3`}
+          {...props}
+        />
       </div>
-    ))}
-  </div>
-);
+      {error && <p className="text-red-400 text-sm mt-1.5 ml-1 font-medium">{error}</p>}
+    </div>
+  );
+}
 
-// ── Spinner ───────────────────────────────────────────────
-const Spinner = ({ color = T.gold }) => (
-  <div style={{
-    width: 40, height: 40, borderRadius: '50%',
-    border: `2px solid ${color}20`,
-    borderTopColor: color,
-    animation: 'spin 0.8s linear infinite',
-  }} />
-);
+function Section({ title, icon, children, styles }) {
+  return (
+    <div style={{ background: styles.cardBg, borderColor: styles.cardBorder }}
+      className="border rounded-2xl overflow-hidden shadow-sm">
+      <div style={{ borderBottomColor: styles.cardBorder, background: styles.accentMuted }}
+        className="px-5 py-4 border-b flex items-center gap-3">
+        <span className="text-xl">{icon}</span>
+        <span style={{ color: styles.textPrimary }}
+          className="text-sm font-bold tracking-widest uppercase">{title}</span>
+      </div>
+      <div className="p-5 sm:p-6">{children}</div>
+    </div>
+  );
+}
 
-// ── Main Component ────────────────────────────────────────
+function Chip({ selected, onClick, styles, children, className = '' }) {
+  const base = selected
+    ? { background: styles.chipSelected, borderColor: styles.chipSelectedBorder, color: styles.chipSelectedText }
+    : { background: styles.chipBase,     borderColor: styles.chipBaseBorder,     color: styles.chipBaseText };
+  return (
+    <button type="button" onClick={onClick} style={base}
+      className={`relative px-3.5 py-3 rounded-xl border text-sm font-semibold
+        transition-all duration-150 text-left ${className}`}>
+      {children}
+      {selected && (
+        <span style={{ background: styles.accent }}
+          className="absolute top-2 right-2 w-2 h-2 rounded-full" />
+      )}
+    </button>
+  );
+}
+
+function TraditionalInput({ value, onChange, styles }) {
+  const [rawTola, setRawTola] = useState('');
+  const [rawMasha, setRawMasha] = useState('');
+  const [rawRatti, setRawRatti] = useState('');
+  const [focusedField, setFocusedField] = useState(null);
+
+  useEffect(() => {
+    if (value === 0) { setRawTola(''); setRawMasha(''); setRawRatti(''); }
+  }, [value]);
+
+  const handleField = (field, input) => {
+    let t = rawTola, m = rawMasha, r = rawRatti;
+    
+    if (field === 'tola') {
+      const cleaned = input.replace(/\D/g, '');
+      t = cleaned;
+      setRawTola(t);
+    }
+    
+    if (field === 'masha') {
+      let cleaned = input.replace(/\D/g, '');
+      let num = parseInt(cleaned) || 0;
+      // ✅ FIX: Enforce max 11 Masha (12 Masha = 1 Tola)
+      num = Math.min(num, 11);
+      m = num.toString();
+      setRawMasha(m);
+    }
+    
+    if (field === 'ratti') {
+      let cleaned = input.replace(/\D/g, '');
+      let num = parseInt(cleaned) || 0;
+      // ✅ FIX: Enforce max 7 Ratti (8 Ratti = 1 Masha)
+      num = Math.min(num, 7);
+      r = num.toString();
+      setRawRatti(r);
+    }
+    
+    // ✅ FIX: Proper calculation - no rounding until final step
+    const totalRatti = ((parseInt(t) || 0) * 96) + ((parseInt(m) || 0) * 8) + (parseInt(r) || 0);
+    const grams = parseFloat((totalRatti * RATTI_GRAMS).toFixed(6));
+    onChange(grams);
+  };
+
+  const fieldStyle = (f) => ({
+    background: styles.inputBg,
+    borderColor: focusedField === f ? styles.inputFocusBorder : styles.inputBorder,
+    color: styles.accent,
+    boxShadow: focusedField === f ? `0 0 0 3px ${styles.inputFocusBorder}25` : 'none',
+  });
+
+  const gramDisplay = (value || 0).toFixed(4);
+  
+  // Get individual values for display
+  const totalRatti = value / RATTI_GRAMS;
+  const tolaFromVal = Math.floor(totalRatti / 96);
+  const remainingRatti = totalRatti % 96;
+  const mashaFromVal = Math.floor(remainingRatti / 8);
+  const rattiFromVal = Math.round(remainingRatti % 8);
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { field: 'tola', raw: rawTola, label: 'Tola', sub: `${TOLA_GRAMS}g each`, placeholder: '0', max: null },
+          { field: 'masha', raw: rawMasha, label: 'Masha', sub: '12 per tola (0-11)', placeholder: '0-11', max: 11 },
+          { field: 'ratti', raw: rawRatti, label: 'Ratti', sub: '8 per masha (0-7)', placeholder: '0-7', max: 7 },
+        ].map(({ field, raw, label, sub, placeholder, max }) => (
+          <div key={field}>
+            <p style={{ color: styles.textPrimary }}
+              className="text-sm font-bold tracking-wide uppercase mb-2 text-center">{label}</p>
+            <input
+              type="text" inputMode="numeric"
+              value={raw} placeholder={placeholder}
+              onFocus={e => { e.target.select(); setFocusedField(field); }}
+              onBlur={() => setFocusedField(null)}
+              onChange={e => handleField(field, e.target.value)}
+              style={fieldStyle(field)}
+              className="w-full border rounded-xl text-center text-3xl font-bold py-3 outline-none transition-all"
+            />
+            <p style={{ color: styles.textMuted }}
+              className="text-xs text-center mt-1.5">{sub}</p>
+            {max && parseInt(raw) > max && (
+              <p className="text-xs text-center mt-0.5 text-red-400">Max {max}</p>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* ✅ FIX: Show current values from grams */}
+      <div style={{ background: `${styles.accent}12`, borderColor: `${styles.accent}30` }}
+        className="flex items-center justify-between px-4 py-3 rounded-xl border">
+        <span style={{ color: styles.textPrimary }}
+          className="text-sm font-bold tracking-widest uppercase">Total Breakdown</span>
+        <div className="text-right">
+          <span style={{ color: styles.accent }} className="text-base font-bold font-mono">
+            {tolaFromVal > 0 && `${tolaFromVal}T `}
+            {mashaFromVal > 0 && `${mashaFromVal}M `}
+            {rattiFromVal > 0 && `${rattiFromVal}Ra `}
+            {tolaFromVal === 0 && mashaFromVal === 0 && rattiFromVal === 0 && '0T'}
+          </span>
+          <span style={{ color: styles.textMuted }} className="text-xs block">{gramDisplay} g</span>
+        </div>
+      </div>
+
+      {/* Quick add */}
+      <div>
+        <p style={{ color: styles.textMuted }}
+          className="text-xs font-bold tracking-wider uppercase mb-2">Quick add (Tola)</p>
+        <div className="flex gap-2 flex-wrap">
+          {[0.5, 1, 2, 5, 10, 20, 50].map(n => (
+            <button key={n} type="button"
+              style={{ background: `${styles.accent}12`, borderColor: `${styles.accent}35`, color: styles.accent }}
+              className="text-sm font-bold px-3 py-1.5 rounded-lg border transition-all hover:opacity-80"
+              onClick={() => {
+                const curTola = parseInt(rawTola) || 0;
+                const newTola = curTola + n;
+                setRawTola(String(newTola));
+                const totalRatti = (newTola * 96) + ((parseInt(rawMasha) || 0) * 8) + (parseInt(rawRatti) || 0);
+                onChange(parseFloat((totalRatti * RATTI_GRAMS).toFixed(6)));
+              }}>+{n}T</button>
+          ))}
+          <button type="button"
+            style={{ borderColor: styles.cardBorder, color: styles.textMuted }}
+            className="text-sm font-bold px-3 py-1.5 rounded-lg border transition-all hover:opacity-80"
+            onClick={() => { setRawTola(''); setRawMasha(''); setRawRatti(''); onChange(0); }}>
+            Clear
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PriceSummary({ calculation, styles, isCurrency, selectedCurrency, simpleQuantity, orderType }) {
+  if (!calculation) {
+    return (
+      <div style={{ background: `${styles.accent}08`, borderColor: `${styles.accent}25` }}
+        className="border rounded-2xl p-6 text-center">
+        <div className="text-4xl mb-3">🧮</div>
+        <p style={{ color: styles.textMuted }} className="text-base font-medium">
+          Enter quantity to see price estimate
+        </p>
+      </div>
+    );
+  }
+
+  const parts = !isCurrency ? decomposeGrams(calculation.grams) : null;
+
+  return (
+    <div style={{ borderColor: `${styles.accent}35` }} className="border rounded-2xl overflow-hidden">
+      {/* Header */}
+      <div style={{ background: `${styles.accent}15`, borderBottomColor: `${styles.accent}30` }}
+        className="px-4 py-3.5 border-b flex items-center gap-2.5">
+        <span className="text-base">💰</span>
+        <span style={{ color: styles.accent }} className="text-sm font-bold tracking-widest uppercase">
+          Price Estimate
+        </span>
+      </div>
+
+      {/* Rates */}
+      <div style={{ background: styles.cardBg }} className="p-4 space-y-3">
+        {isCurrency ? (
+          <>
+            <Row label="Rate" styles={styles}>
+              {selectedCurrency?.symbol}1 = {formatPKR(calculation.rate)}
+            </Row>
+            <Row label="Amount" styles={styles}>
+              {selectedCurrency?.symbol}{parseFloat(simpleQuantity).toLocaleString('en', { minimumFractionDigits: 2 })}
+            </Row>
+          </>
+        ) : (
+          <>
+            <Row label="Per Tola"  styles={styles}>{formatPKR(calculation.pricePerTola)}</Row>
+            <Row label="Per Gram"  styles={styles}>{formatPKR(calculation.pricePerTola / TOLA_GRAMS)}</Row>
+            <Row label="Per Masha" styles={styles}>{formatPKR(calculation.pricePerTola / 12)}</Row>
+            <Row label="Per Ratti" styles={styles}>{formatPKR(calculation.pricePerTola / 96)}</Row>
+
+            <div style={{ borderTopColor: styles.cardBorder }} className="border-t pt-3">
+              <p style={{ color: styles.textPrimary }}
+                className="text-xs font-bold tracking-widest uppercase mb-2.5">Breakdown</p>
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { label: 'Tola',  value: parts.tola  },
+                  { label: 'Masha', value: parts.masha },
+                  { label: 'Ratti', value: parts.ratti },
+                  { label: 'Gram',  value: parseFloat(calculation.grams.toFixed(3)) },
+                ].map(({ label, value }) => (
+                  <div key={label}
+                    style={{ background: `${styles.accent}10`, borderColor: `${styles.accent}25` }}
+                    className="rounded-lg p-2.5 text-center border">
+                    <p style={{ color: styles.textMuted }}
+                      className="text-xs uppercase tracking-wide mb-1 font-semibold">{label}</p>
+                    <p style={{ color: styles.accent }} className="text-lg font-bold">{value}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Total */}
+      <div style={{ background: `${styles.accent}12`, borderColor: `${styles.accent}30`,
+        margin: '0 1rem 1rem', borderRadius: '0.75rem', border: '1px solid' }}
+        className="px-4 py-4">
+        <p style={{ color: styles.textMuted }}
+          className="text-xs font-bold tracking-widest uppercase mb-1.5">Estimated Total</p>
+        <p style={{ color: styles.accent }} className="text-4xl font-bold tracking-tight">
+          {formatPKR(calculation.total)}
+        </p>
+        <p style={{ color: styles.textMuted }}
+          className="text-xs mt-2 font-medium">Final price confirmed at time of payment</p>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, children, styles }) {
+  return (
+    <div className="flex justify-between items-center">
+      <span style={{ color: styles.textMuted }} className="text-sm font-medium">{label}</span>
+      <span style={{ color: styles.textPrimary }} className="text-sm font-bold font-mono">{children}</span>
+    </div>
+  );
+}
+
+function Toast({ toasts, onRemove }) {
+  useEffect(() => {
+    const timers = toasts.map(t => {
+      const id = setTimeout(() => onRemove(t.id), 3500);
+      return { id: t.id, timer: id };
+    });
+    return () => timers.forEach(({ timer }) => clearTimeout(timer));
+  }, [toasts, onRemove]);
+
+  return (
+    <div className="fixed top-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-2rem)]">
+      {toasts.map(t => (
+        <div key={t.id}
+          className={`flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-semibold shadow-xl border backdrop-blur-md pointer-events-auto
+            ${t.type === 'error'   ? 'bg-red-950/95 border-red-500/30 text-red-200'       : ''}
+            ${t.type === 'success' ? 'bg-teal-950/95 border-teal-500/30 text-teal-200'     : ''}
+            ${t.type === 'info'    ? 'bg-stone-900/95 border-amber-500/30 text-amber-200'  : ''}`}>
+          <span className="text-base">{t.type === 'error' ? '⚠️' : t.type === 'success' ? '✅' : 'ℹ️'}</span>
+          <span className="flex-1 min-w-0">{t.message}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Main Component ────────────────────────────────────────────────────────────
 export default function PlaceOrderPage() {
-  const { id: shopId } = useParams();
-  const [searchParams] = useSearchParams();
-  const orderType = searchParams.get('type') || 'buy';
-  const navigate = useNavigate();
-  const { user } = useAuth();
-
-  const [shop, setShop] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [mounted, setMounted] = useState(false);
-
-  // ── Toast ─────────────────────────────────────────────────
-const [toasts, setToasts] = useState([]);
-const toastId = useRef(0);
-
-const showToast = (message, type = 'error') => {
-  const id = ++toastId.current;
-  setToasts(prev => [...prev, { id, message, type }]);
-  setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3500);
-};
-
-  // Customer fields
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerWhatsapp, setCustomerWhatsapp] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
-  const [customerCity, setCustomerCity] = useState('');
-
-  // Order fields
-  const [metalType, setMetalType] = useState('gold');
-  const [carat, setCarat] = useState('24k');
-  const [currencyType, setCurrencyType] = useState('USD');
-  const [quantity, setQuantity] = useState('');
-  const [unit, setUnit] = useState('tola');
-  const [paymentMethod, setPaymentMethod] = useState('cash');
-  const [notes, setNotes] = useState('');
-  const [phoneError, setPhoneError] = useState('');
-const [whatsappError, setWhatsappError] = useState('');
-  const [calculatedPrice, setCalculatedPrice] = useState(null);
-  const [quantityError, setQuantityError] = useState('');
+  const { id: shopId }  = useParams();
+  const [searchParams]  = useSearchParams();
+  const orderType       = searchParams.get('type') || 'buy';
+  const navigate        = useNavigate();
+  const { user }        = useAuth();
+  const { theme, isLightTheme } = useTheme();
 
   const isBuy = orderType === 'buy';
-  const accent = isBuy ? T.teal : T.gold;
-  const accentGlow = isBuy ? T.tealGlow : T.goldGlow;
-  const isCurrency = metalType === 'currency';
-  const selectedCurrency = CURRENCIES.find(c => c.value === currencyType);
 
+  const [shop,        setShop]        = useState(null);
+  const [loading,     setLoading]     = useState(true);
+  const [submitting,  setSubmitting]  = useState(false);
+  const [error,       setError]       = useState('');
+  const [success,     setSuccess]     = useState(false);
+  const [successMsg,  setSuccessMsg]  = useState('');
+  const [toasts,      setToasts]      = useState([]);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+
+  const lastSubmitRef = useRef(0);
+  const toastIdRef    = useRef(0);
+
+  // Contact
+  const [name,          setName]          = useState('');
+  const [phone,         setPhone]         = useState('');
+  const [whatsapp,      setWhatsapp]      = useState('');
+  const [email,         setEmail]         = useState('');
+  const [city,          setCity]          = useState('');
+  const [address,       setAddress]       = useState('');
+  const [phoneError,    setPhoneError]    = useState('');
+  const [whatsappError, setWhatsappError] = useState('');
+
+  // Order
+  const [metalType,     setMetalType]     = useState('gold');
+  const [carat,         setCarat]         = useState('24k');
+  const [currencyType,  setCurrencyType]  = useState('USD');
+  const [quantityGrams, setQuantityGrams] = useState(0);
+  const [simpleQty,     setSimpleQty]     = useState('');
+  const [unit,          setUnit]          = useState('tola');
+  const [paymentMethod, setPaymentMethod] = useState('cash');
+  const [notes,         setNotes]         = useState('');
+  const [inputMode,     setInputMode]     = useState('traditional');
+
+  const isCurrency = metalType === 'currency';
+  const styles     = useOrderStyles(theme, isBuy, isLightTheme);
+
+  // Toasts
+  const showToast  = useCallback((message, type = 'error') => {
+    const id = ++toastIdRef.current;
+    setToasts(p => [...p, { id, message, type }]);
+  }, []);
+  const removeToast = useCallback((id) => setToasts(p => p.filter(t => t.id !== id)), []);
+
+  // Load shop
   useEffect(() => {
-    setMounted(true);
+    let mounted = true;
     window.scrollTo(0, 0);
+    setLoading(true);
     publicAPI.getShopDetail(shopId)
-      .then(res => { setShop(res.data.shop); setLoading(false); })
-      .catch(err => { setError(err.response?.data?.message || 'Shop not found'); setLoading(false); });
+      .then(r  => { if (mounted) { setShop(r.data.shop); setLoading(false); } })
+      .catch(e => { if (mounted) { setError(e.response?.data?.message || 'Shop not found'); setLoading(false); } });
+    return () => { mounted = false; };
   }, [shopId]);
 
+  // Load profile
   useEffect(() => {
+    let mounted = true;
     if (!user) return;
-    setCustomerName(user.name || user.shopName || '');
-    setCustomerEmail(user.email || '');
+    setName(user.name || '');
+    setEmail(user.email || '');
     if (user.role === 'customer') {
       getProfile()
-        .then(res => {
-          const c = res.data?.customer;
-          if (c) {
-            setCustomerName(c.name || '');
-            setCustomerPhone(c.phoneNumber || '');
-            setCustomerWhatsapp(c.whatsappNumber || '');
-            setCustomerEmail(c.email || '');
-            setCustomerAddress(c.address || '');
-            setCustomerCity(c.city || '');
+        .then(r => {
+          if (mounted) {
+            const c = r.data?.customer;
+            if (c) {
+              setName(c.name || ''); setPhone(c.phoneNumber || '');
+              setWhatsapp(c.whatsappNumber || ''); setEmail(c.email || '');
+              setCity(c.city || ''); setAddress(c.address || '');
+            }
           }
         })
-        .catch(() => {
-          setCustomerPhone(user.phoneNumber || '');
-          setCustomerWhatsapp(user.whatsappNumber || '');
-        });
+        .catch(() => { if (mounted) { setPhone(user.phoneNumber || ''); setWhatsapp(user.whatsappNumber || ''); } });
     } else {
-      setCustomerPhone(user.phoneNumber || '');
-      setCustomerWhatsapp(user.whatsappNumber || '');
+      setPhone(user.phoneNumber || '');
+      setWhatsapp(user.whatsappNumber || '');
     }
+    return () => { mounted = false; };
   }, [user]);
 
-  useEffect(() => {
-    const qty = quantity.trim();
+  // Calculation
+  const calculation = useMemo(() => {
+    if (!shop) return null;
     if (isCurrency) {
-      if (!qty || isNaN(Number(qty)) || Number(qty) <= 0) {
-        setQuantityError(qty ? 'Enter a valid amount' : '');
-        setCalculatedPrice(null);
-        return;
-      }
-      setQuantityError('');
-      if (!shop?.currencies?.[currencyType]) { setCalculatedPrice(null); return; }
-      const currData = shop.currencies[currencyType];
-      const rate = orderType === 'buy' ? currData.sellRate : currData.buyRate;
-      if (!rate) { setCalculatedPrice(null); return; }
-      setCalculatedPrice({ rate, amount: Number(qty), total: Math.round(Number(qty) * rate * 100) / 100, isCurrency: true });
-      return;
+      const amount = parseFloat(simpleQty);
+      if (!amount || amount <= 0) return null;
+      const cd = shop.currencies?.[currencyType];
+      if (!cd) return null;
+      const rate = isBuy ? cd.sellRate : cd.buyRate;
+      if (!rate || rate <= 0) return null;
+      return { rate, amount, total: Math.round(amount * rate * 100) / 100, isCurrency: true };
     }
-    if (!qty || !/^\d*\.?\d*$/.test(qty)) {
-      setQuantityError(qty ? 'Enter a valid number' : '');
-      setCalculatedPrice(null);
-      return;
-    }
-    const numQty = Number(qty);
-    if (isNaN(numQty) || numQty <= 0 || numQty < 0.001) {
-      setQuantityError(numQty < 0.001 ? 'Minimum 0.001' : 'Must be greater than 0');
-      setCalculatedPrice(null);
-      return;
-    }
-    setQuantityError('');
-    if (!shop) return;
+    const grams = inputMode === 'traditional'
+      ? quantityGrams
+      : toGrams(parseFloat(simpleQty) || 0, unit);
+    if (!grams || grams <= 0) return null;
     let pricePerTola;
     if (metalType === 'gold') {
-      pricePerTola = carat === '24k'
-        ? (isBuy ? shop.prices?.sell_24k : shop.prices?.buy_24k)
-        : (isBuy ? shop.prices?.sell_2385k : shop.prices?.buy_2385k);
+      pricePerTola = isBuy
+        ? (carat === '24k' ? shop.prices?.sell_24k   : shop.prices?.sell_2385k)
+        : (carat === '24k' ? shop.prices?.buy_24k    : shop.prices?.buy_2385k);
     } else {
       pricePerTola = isBuy ? shop.prices?.sell_silver : shop.prices?.buy_silver;
     }
-    if (!pricePerTola) { setCalculatedPrice(null); return; }
-    const qtyInTola = unit === 'gram' ? numQty / 11.6638 : numQty;
-    setCalculatedPrice({
-      pricePerTola: Math.round(pricePerTola * 100) / 100,
-      qtyInTola: Math.round(qtyInTola * 10000) / 10000,
-      qtyInGram: Math.round(numQty * (unit === 'tola' ? 11.6638 : 1) * 100) / 100,
-      total: Math.round(qtyInTola * pricePerTola * 100) / 100,
-      isCurrency: false,
-    });
-  }, [quantity, unit, metalType, carat, currencyType, orderType, shop]);
+    if (!pricePerTola || pricePerTola <= 0) return null;
+    const total = Math.round((grams / TOLA_GRAMS) * pricePerTola * 100) / 100;
+    return { pricePerTola, grams, qtyInTola: grams / TOLA_GRAMS, total, isCurrency: false };
+  }, [shop, isCurrency, simpleQty, currencyType, isBuy, inputMode, quantityGrams, unit, metalType, carat]);
 
-  const handleQuantityChange = (e) => {
-    const val = e.target.value;
-    if (isCurrency) {
-      if (val === '' || /^\d*\.?\d{0,2}$/.test(val)) setQuantity(val);
-    } else {
-      if (val === '' || /^\d*\.?\d{0,3}$/.test(val)) setQuantity(val);
-    }
+  const handlePhoneChange = (val, setter, errSetter) => {
+    const d = val.replace(/\D/g, '').slice(0, 11);
+    setter(d);
+    const v = validatePhone(d);
+    errSetter(v.isValid ? '' : v.message);
   };
 
- const handleSubmit = async (e) => {
-  e.preventDefault();
-  if (!customerName.trim()) { showToast('Please enter your full name'); return; }
-  if (!customerPhone.trim()) { showToast('Please enter your phone number'); return; }
-  if (phoneError || whatsappError) { showToast('Please fix the phone number errors first'); return; }
-  if (!calculatedPrice || quantityError) { showToast('Please enter a valid quantity'); return; }
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const now = Date.now();
+    if (now - lastSubmitRef.current < SUBMIT_COOLDOWN_MS) {
+      showToast(`Wait ${Math.ceil((SUBMIT_COOLDOWN_MS - (now - lastSubmitRef.current)) / 1000)}s before resubmitting`, 'info');
+      return;
+    }
+    if (!name.trim())                        { showToast('Please enter your full name', 'error'); return; }
+    const pv = validatePhone(phone);
+    if (!pv.isValid)                         { showToast(pv.message, 'error'); return; }
+    if (whatsapp && !validatePhone(whatsapp).isValid) { showToast('Invalid WhatsApp number', 'error'); return; }
+    if (!calculation)                        { showToast('Please enter a valid quantity', 'error'); return; }
+    lastSubmitRef.current = Date.now();
+
     setSubmitting(true);
     try {
-      const res = await placeOrder({
+      const grams = isCurrency ? 0 : calculation.grams;
+      const bd    = !isCurrency ? decomposeGrams(grams) : { tola: 0, masha: 0, ratti: 0 };
+      const qd    = isCurrency
+        ? `${simpleQty} ${currencyType}`
+        : buildQuantityDisplay(bd.tola, bd.masha, bd.ratti, grams);
+      const rawQty  = isCurrency ? calculation.amount : (inputMode === 'traditional' ? grams : parseFloat(simpleQty) || 0);
+      const rawUnit = isCurrency ? currencyType        : (inputMode === 'traditional' ? 'gram' : unit);
+
+      const r = await placeOrder({
         adminId: shopId, orderType, metalType,
-        carat: metalType === 'currency' || metalType === 'silver' ? '24k' : carat,
-        quantity: Number(quantity),
-        unit: isCurrency ? currencyType : unit,
-        paymentMethod, notes: notes.trim() || null,
-        totalAmount: calculatedPrice.total,
-        customerName: customerName.trim(), customerPhone: customerPhone.trim(),
-        customerWhatsapp: customerWhatsapp.trim() || customerPhone.trim(),
-        customerEmail: customerEmail.trim(),
-        customerAddress: customerAddress.trim() || null,
-        customerCity: customerCity.trim() || null,
+        carat: metalType !== 'gold' ? '24k' : carat,
+        quantity: rawQty, unit: rawUnit,
+        quantityInGrams: grams, quantityInTola: bd.tola,
+        quantityInMasha: bd.masha, quantityInRatti: bd.ratti,
+        quantityDisplay: qd, inputMode, paymentMethod,
+        notes: notes.trim() || null, totalAmount: calculation.total,
+        customerName: name.trim(), customerPhone: phone.trim(),
+        customerWhatsapp: whatsapp.trim() || phone.trim(),
+        customerEmail: email.trim(),
+        customerAddress: address.trim() || null,
+        customerCity: city.trim() || null,
       });
       setSuccess(true);
-      setSuccessMessage(res.data?.message || `Request sent to ${shop?.shopName}`);
+      setSuccessMsg(r.data?.message || `Request sent to ${shop?.shopName}`);
       window.scrollTo(0, 0);
-     } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to send request. Please try again.');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to submit. Try again.', 'error');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // ── Styles ──────────────────────────────────────────────
-  const css = `
-    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Outfit:wght@300;400;500;600;700&display=swap');
-    * { box-sizing: border-box; }
-    body { background: ${T.bg}; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes fadeUp {
-      from { opacity: 0; transform: translateY(20px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
-    }
-    @keyframes shimmer {
-      0% { background-position: -200% center; }
-      100% { background-position: 200% center; }
-    }
-    .fade-up { animation: fadeUp 0.5s ease forwards; }
-    .fade-up-1 { animation: fadeUp 0.5s 0.1s ease both; }
-    .fade-up-2 { animation: fadeUp 0.5s 0.2s ease both; }
-    .fade-up-3 { animation: fadeUp 0.5s 0.3s ease both; }
-    .fade-up-4 { animation: fadeUp 0.5s 0.4s ease both; }
-    input::placeholder { color: ${T.textDim}; }
-    textarea::placeholder { color: ${T.textDim}; }
-    input:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px ${T.bgInput} inset; -webkit-text-fill-color: ${T.text}; }
-    .shine-text {
-      background: linear-gradient(90deg, ${T.gold} 0%, #F0D080 40%, ${T.gold} 60%, #8B6428 100%);
-      background-size: 200% auto;
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      animation: shimmer 4s linear infinite;
-    }
-    ::-webkit-scrollbar { width: 4px; }
-    ::-webkit-scrollbar-track { background: ${T.bg}; }
-    ::-webkit-scrollbar-thumb { background: ${T.goldDim}; border-radius: 2px; }
-  `;
+  const selectedCurrency = CURRENCIES.find(c => c.value === currencyType);
 
-  // ── Loading State ────────────────────────────────────────
+  const PageWrap = ({ children }) => (
+    <div style={{ background: theme.bg, color: theme.textPrimary }}
+      className="min-h-screen flex flex-col font-sans">
+      <Navbar />{children}
+    </div>
+  );
+
   if (loading) return (
-    <div style={{ background: T.bg, minHeight: '100vh', fontFamily: "'Outfit', sans-serif" }}>
-      <style>{css}</style>
-      <Navbar />
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', flexDirection: 'column', gap: 20 }}>
-        <Spinner />
-        <p style={{ color: T.textDim, fontSize: 13, letterSpacing: '0.08em' }}>Loading shop details…</p>
-      </div>
-    </div>
-  );
-
-  // ── Error State ──────────────────────────────────────────
-  if (error) return (
-    <div style={{ background: T.bg, minHeight: '100vh', fontFamily: "'Outfit', sans-serif" }}>
-      <style>{css}</style>
-      <Navbar />
-      <ToastContainer toasts={toasts} />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', padding: '0 24px', textAlign: 'center' }}>
-        <div style={{
-          width: 72, height: 72, borderRadius: '50%', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', marginBottom: 24,
-          background: 'rgba(224,90,78,0.12)', border: '1px solid rgba(224,90,78,0.2)',
-        }}>
-          <Icon d={icons.info} size={32} stroke={1.5} />
-        </div>
-        <h2 style={{ color: T.text, fontSize: 24, fontFamily: "'Cormorant Garamond', serif", fontWeight: 600, marginBottom: 10 }}>Shop Not Found</h2>
-        <p style={{ color: T.textDim, fontSize: 14, marginBottom: 28 }}>{error}</p>
-        <button onClick={() => navigate(-1)} style={{
-          padding: '12px 28px', borderRadius: 12, border: 'none', cursor: 'pointer',
-          background: `linear-gradient(135deg, ${T.gold}, ${T.goldDim})`,
-          color: '#1A1408', fontWeight: 700, fontSize: 14, fontFamily: "'Outfit', sans-serif",
-        }}>← Go Back</button>
-      </div>
-    </div>
-  );
-
-  // ── Success State ────────────────────────────────────────
-  if (success) return (
-    <div style={{ background: T.bg, minHeight: '100vh', fontFamily: "'Outfit', sans-serif" }}>
-      <style>{css}</style>
-      <Navbar />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '70vh', padding: '0 24px', textAlign: 'center' }}>
-        {/* Animated success ring */}
-        <div style={{ position: 'relative', width: 100, height: 100, marginBottom: 32 }}>
-          <div style={{
-            position: 'absolute', inset: 0, borderRadius: '50%',
-            border: `2px solid ${accent}30`,
-            animation: 'pulse 2s ease infinite',
-          }} />
-          <div style={{
-            position: 'absolute', inset: 8, borderRadius: '50%',
-            background: `${accent}14`, border: `1.5px solid ${accent}40`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Icon d={icons.check} size={36} stroke={2} style={{ color: accent }} />
-          </div>
-        </div>
-        <h2 style={{
-          fontFamily: "'Cormorant Garamond', serif", fontSize: 36, fontWeight: 700,
-          color: T.text, marginBottom: 12, letterSpacing: '-0.01em',
-        }}>Request Sent!</h2>
-        <p style={{ color: T.textMid, fontSize: 15, maxWidth: 360, lineHeight: 1.6, marginBottom: 8 }}>
-          {successMessage}
+    <PageWrap>
+      <div className="flex-1 flex flex-col items-center justify-center gap-4">
+        <div style={{ borderColor: `${styles.accent}30`, borderTopColor: styles.accent }}
+          className="w-10 h-10 border-2 rounded-full animate-spin" />
+        <p style={{ color: styles.textMuted }} className="text-base font-medium tracking-widest uppercase">
+          Loading shop details…
         </p>
-        <p style={{ color: T.textDim, fontSize: 13, maxWidth: 340, lineHeight: 1.7, marginBottom: 40 }}>
+      </div>
+    </PageWrap>
+  );
+
+  if (error) return (
+    <PageWrap>
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center">
+        <div className="w-16 h-16 rounded-full bg-red-900/20 border border-red-500/20 flex items-center justify-center text-3xl">⚠️</div>
+        <h2 style={{ color: theme.textPrimary }} className="text-2xl font-serif font-bold">Shop Not Found</h2>
+        <p style={{ color: styles.textMuted }} className="text-base max-w-md">{error}</p>
+        <button onClick={() => navigate(-1)}
+          style={{ background: styles.accent, color: styles.submitText }}
+          className="mt-3 px-6 py-3 rounded-xl font-bold text-base transition-opacity hover:opacity-90">
+          ← Go Back
+        </button>
+      </div>
+    </PageWrap>
+  );
+
+  if (success) return (
+    <PageWrap>
+      <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center">
+        <div className="relative w-24 h-24 mb-2">
+          <div style={{ borderColor: `${styles.accent}30` }}
+            className="absolute inset-0 rounded-full border-2 animate-ping opacity-20" />
+          <div style={{ background: `${styles.accent}15`, borderColor: `${styles.accent}40` }}
+            className="absolute inset-2 rounded-full border-2 flex items-center justify-center text-4xl">✓</div>
+        </div>
+        <h2 style={{ color: theme.textPrimary }} className="text-3xl font-serif font-bold">Request Sent!</h2>
+        <p style={{ color: styles.textMuted }} className="text-base max-w-sm leading-relaxed">{successMsg}</p>
+        <p style={{ color: styles.textMuted }} className="text-sm max-w-xs opacity-70">
           {shop?.shopName} will review your request and contact you shortly.
         </p>
-        <div style={{ display: 'flex', gap: 12 }}>
-          <button onClick={() => navigate('/')} style={{
-            padding: '13px 28px', borderRadius: 12, border: 'none', cursor: 'pointer',
-            background: `linear-gradient(135deg, ${T.gold}, ${T.goldDim})`,
-            color: '#1A1408', fontWeight: 600, fontSize: 14, fontFamily: "'Outfit', sans-serif",
-            letterSpacing: '0.02em',
-          }}>Back to Home</button>
-          <button onClick={() => navigate('/my-orders')} style={{
-            padding: '13px 28px', borderRadius: 12, cursor: 'pointer',
-            background: 'transparent', border: `1px solid ${T.border}`,
-            color: T.textMid, fontWeight: 500, fontSize: 14, fontFamily: "'Outfit', sans-serif",
-          }}>View My Orders</button>
+        <div className="flex flex-col sm:flex-row gap-3 mt-5 w-full max-w-xs">
+          <button onClick={() => navigate('/')}
+            style={{ background: styles.accent, color: styles.submitText }}
+            className="flex-1 px-5 py-3 rounded-xl font-bold text-base transition-opacity hover:opacity-90">
+            Back to Home
+          </button>
+          <button onClick={() => navigate('/my-orders')}
+            style={{ borderColor: styles.cardBorder, color: styles.textMuted }}
+            className="flex-1 px-5 py-3 rounded-xl font-semibold text-base border transition-opacity hover:opacity-80">
+            View Orders
+          </button>
         </div>
       </div>
       <Footer />
-    </div>
+    </PageWrap>
   );
 
-  // ── Main Form ────────────────────────────────────────────
+  // ── Main Form ────────────────────────────────────────────────────────────────
   return (
-    <div style={{ background: T.bg, minHeight: '100vh', fontFamily: "'Outfit', sans-serif", color: T.text }}>
-      <style>{css}</style>
+    <div style={{ background: theme.bg, color: theme.textPrimary }} className="min-h-screen font-sans">
       <Navbar />
+      <Toast toasts={toasts} onRemove={removeToast} />
 
-      {/* ── Hero Header ── */}
-      <div style={{
-        position: 'relative', paddingTop: 88, paddingBottom: 40,
-        overflow: 'hidden',
-      }}>
-        {/* Ambient glow */}
-        <div style={{
-          position: 'absolute', top: -60, left: '50%', transform: 'translateX(-50%)',
-          width: 600, height: 300, borderRadius: '50%',
-          background: `radial-gradient(ellipse, ${accentGlow} 0%, transparent 70%)`,
-          pointerEvents: 'none',
-        }} />
+      {/* Ambient glow */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
+        <div style={{ background: styles.glowColor }}
+          className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[300px] rounded-full blur-[130px] opacity-[0.06]" />
+      </div>
 
-        <div style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px', position: 'relative' }}>
-          <button onClick={() => navigate(-1)} style={{
-            display: 'inline-flex', alignItems: 'center', gap: 6,
-            background: 'none', border: 'none', cursor: 'pointer',
-            color: T.textDim, fontSize: 13, marginBottom: 28, padding: 0,
-            transition: 'color 0.2s',
-          }} onMouseEnter={e => e.currentTarget.style.color = accent}
-            onMouseLeave={e => e.currentTarget.style.color = T.textDim}>
-            <Icon d={icons.arrow} size={14} />
-            Back to shop
+      {/* ── Page header ── */}
+      <div style={{ borderBottomColor: styles.cardBorder }} className="pt-20 pb-6 px-4 border-b">
+        <div className="max-w-5xl mx-auto">
+          <button onClick={() => navigate(-1)}
+            style={{ color: styles.textMuted }}
+            className="flex items-center gap-2 text-sm font-semibold mb-5 transition-opacity hover:opacity-80">
+            ← Back
           </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }} className="fade-up">
-            {/* Shop avatar */}
-            {shop?.shopLogo ? (
-              <img src={shop.shopLogo} alt={shop.shopName}
-                style={{ width: 64, height: 64, borderRadius: 16, objectFit: 'cover', border: `1.5px solid ${T.border}` }} />
-            ) : (
-              <div style={{
-                width: 64, height: 64, borderRadius: 16, flexShrink: 0,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: 26, fontWeight: 800, fontFamily: "'Cormorant Garamond', serif",
-                background: `linear-gradient(135deg, ${accentGlow}, transparent)`,
-                border: `1.5px solid ${accent}30`, color: accent,
-              }}>
-                {shop?.shopName?.charAt(0) || 'G'}
-              </div>
-            )}
-
-            <div>
-              {/* Order type pill */}
-              <div style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                padding: '4px 12px', borderRadius: 20, marginBottom: 8,
-                background: `${accent}14`, border: `1px solid ${accent}30`,
-                fontSize: 11, fontWeight: 700, letterSpacing: '0.1em',
-                textTransform: 'uppercase', color: accent,
-              }}>
-                <span style={{ width: 6, height: 6, borderRadius: '50%', background: accent, animation: 'pulse 2s ease infinite' }} />
+          <div className="flex items-start sm:items-center gap-4">
+            <div style={{ background: `${styles.accent}15`, borderColor: `${styles.accent}40`, color: styles.accent }}
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl flex items-center justify-center text-lg font-bold border-2 shrink-0 overflow-hidden">
+              {shop?.shopLogo
+                ? <img src={shop.shopLogo} alt={shop.shopName} className="w-full h-full object-cover" />
+                : shop?.shopName?.charAt(0) || 'S'}
+            </div>
+            <div className="min-w-0">
+              <div style={{ background: `${styles.accent}15`, borderColor: `${styles.accent}40`, color: styles.accent }}
+                className="inline-flex items-center gap-2 text-xs font-bold tracking-widest uppercase px-3 py-1 rounded-full border mb-1.5">
+                <span className="w-2 h-2 rounded-full bg-current animate-pulse" />
                 {isBuy ? 'Purchase Order' : 'Sale Order'}
               </div>
-              <h1 style={{
-                fontFamily: "'Cormorant Garamond', serif",
-                fontSize: 'clamp(22px, 4vw, 32px)', fontWeight: 700,
-                color: T.text, margin: 0, lineHeight: 1.15, letterSpacing: '-0.01em',
-              }}>
-                {isBuy ? 'Buy from' : 'Sell to'}{' '}
-                <span className="shine-text">{shop?.shopName}</span>
+              <h1 style={{ color: theme.textPrimary }} className="text-xl sm:text-2xl font-serif font-bold leading-tight">
+                {isBuy ? 'Buy from ' : 'Sell to '}
+                <span style={{ color: styles.accent }}>{shop?.shopName}</span>
               </h1>
               {(shop?.city || shop?.phoneNumber) && (
-                <p style={{ color: T.textDim, fontSize: 13, marginTop: 4 }}>
+                <p style={{ color: styles.textMuted }} className="text-sm mt-1 font-medium">
                   {[shop.city, shop.phoneNumber].filter(Boolean).join(' · ')}
                 </p>
               )}
@@ -602,448 +723,408 @@ const [whatsappError, setWhatsappError] = useState('');
         </div>
       </div>
 
-      {/* ── Form Body ── */}
-      <div style={{ maxWidth: 720, margin: '0 auto', padding: '0 24px 80px' }}>
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* ── Mobile sticky summary bar ── */}
+      {calculation && (
+        <div style={{ background: styles.cardBg, borderBottomColor: styles.cardBorder }}
+          className="lg:hidden sticky top-0 z-30 border-b px-4 py-3 flex items-center justify-between">
+          <div>
+            <p style={{ color: styles.textMuted }} className="text-xs uppercase tracking-widest font-bold">Est. Total</p>
+            <p style={{ color: styles.accent }} className="text-xl font-bold leading-tight">
+              {formatPKR(calculation.total)}
+            </p>
+          </div>
+          <button type="button"
+            style={{ background: `${styles.accent}18`, color: styles.accent, borderColor: `${styles.accent}35` }}
+            onClick={() => setSummaryOpen(v => !v)}
+            className="text-sm font-bold px-4 py-2 rounded-lg border">
+            {summaryOpen ? 'Hide ▲' : 'Details ▼'}
+          </button>
+        </div>
+      )}
 
-          {/* ── Contact Details Card ── */}
-          <Card style={{ opacity: 0, animation: 'fadeUp 0.5s 0.1s ease forwards' }}>
-            <SectionHeader iconKey="user" title="Your Contact Details" />
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <Label>Full Name *</Label>
-                <InputField icon="user" type="text" value={customerName}
-                  onChange={e => setCustomerName(e.target.value)}
-                  placeholder="Enter your full name" required />
-              </div>
-             <div>
-  <Label>Phone Number *</Label>
-  <InputField
-    icon="phone"
-    type="tel"
-    value={customerPhone}
-    onChange={e => {
-      const val = e.target.value.replace(/\D/g, '');
-      if (val.length <= 11) {
-        setCustomerPhone(val);
-        setPhoneError('');
-      }
-    }}
-    onBlur={() => {
-      if (customerPhone && customerPhone.length < 11) {
-        setPhoneError('Must be 11 digits (e.g. 03001234567)');
-      }
-    }}
-    placeholder="03001234567"
-    maxLength={11}
-    required
-  />
-  {phoneError && (
-    <p style={{ color: T.danger, fontSize: 12, marginTop: 6 }}>⚠ {phoneError}</p>
-  )}
-</div>
-              <div>
-  <Label>WhatsApp</Label>
-  <InputField
-    icon="whatsapp"
-    type="tel"
-    value={customerWhatsapp}
-    onChange={e => {
-      const val = e.target.value.replace(/\D/g, '');
-      if (val.length <= 11) {
-        setCustomerWhatsapp(val);
-        setWhatsappError('');
-      }
-    }}
-    onBlur={() => {
-      if (customerWhatsapp && customerWhatsapp.length < 11) {
-        setWhatsappError('Must be 11 digits (e.g. 03001234567)');
-      }
-    }}
-    placeholder="03001234567"
-    maxLength={11}
-  />
-  {whatsappError && (
-    <p style={{ color: T.danger, fontSize: 12, marginTop: 6 }}>⚠ {whatsappError}</p>
-  )}
-</div>
-              <div style={{ gridColumn: '1 / -1' }}>
-                <Label>Email</Label>
-                <InputField icon="mail" type="email" value={customerEmail}
-                  onChange={e => setCustomerEmail(e.target.value)}
-                  placeholder="your@email.com"
-                  readOnly={!!user?.email} />
-              </div>
-              <div>
-                <Label>City</Label>
-                <InputField icon="map" type="text" value={customerCity}
-                  onChange={e => setCustomerCity(e.target.value)}
-                  placeholder="Your city" />
-              </div>
-              <div>
-                <Label>Address</Label>
-                <InputField icon="home" type="text" value={customerAddress}
-                  onChange={e => setCustomerAddress(e.target.value)}
-                  placeholder="Your address" />
-              </div>
-            </div>
-          </Card>
+      {/* ── Mobile summary drawer ── */}
+      {summaryOpen && calculation && (
+        <div style={{ background: styles.cardBg, borderBottomColor: styles.cardBorder }}
+          className="lg:hidden border-b px-4 py-5">
+          <PriceSummary
+            calculation={calculation} styles={styles}
+            isCurrency={isCurrency} selectedCurrency={selectedCurrency}
+            simpleQuantity={simpleQty} orderType={orderType}
+          />
+        </div>
+      )}
 
-          {/* ── Order Details Card ── */}
-          <Card style={{ opacity: 0, animation: 'fadeUp 0.5s 0.2s ease forwards' }}>
-            <SectionHeader iconKey="cart" title="Order Details"
-              badge={{ label: isBuy ? 'Buying' : 'Selling', bg: `${accent}14`, color: accent }} />
+      {/* ── Layout ── */}
+      <div className="max-w-5xl mx-auto px-4 py-6 sm:py-8">
+        <form onSubmit={handleSubmit}>
+          <div className="flex flex-col lg:flex-row gap-6 items-start">
 
-            {/* Metal/Currency Selection */}
-            <div style={{ marginBottom: 20 }}>
-              <Label>I want to {isBuy ? 'buy' : 'sell'}</Label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                {METALS.map(({ value, label, emoji, desc }) => (
-                  <Chip key={value} accent={accent}
-                    selected={metalType === value}
-                    onClick={() => { setMetalType(value); setQuantity(''); setCalculatedPrice(null); }}
-                    left={emoji} label={label} sub={desc} />
-                ))}
-              </div>
-            </div>
+            {/* ── Left column ── */}
+            <div className="flex-1 min-w-0 space-y-5">
 
-            {/* Gold Purity */}
-            {metalType === 'gold' && (
-              <div style={{ marginBottom: 20 }}>
-                <Label>Purity</Label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                  {[
-                    { value: '24k', label: '24 Karat', purity: '99.9% Pure', sub: 'Investment grade', color: '#F0D080' },
-                    { value: '23.85k', label: '23.85 Karat', purity: '99.4% Pure', sub: 'Commercial grade', color: '#D4A850' },
-                  ].map(({ value, label, purity, sub, color }) => (
-                    <Chip key={value} accent={color}
-                      selected={carat === value} onClick={() => setCarat(value)}
-                      left={
-                        <span style={{
-                          width: 28, height: 28, borderRadius: 8, flexShrink: 0,
-                          background: `${color}18`, border: `1px solid ${color}30`,
-                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                          fontFamily: "'Cormorant Garamond', serif",
-                          fontSize: 12, fontWeight: 700, color, lineHeight: 1,
-                        }}>Au</span>
-                      }
-                      label={label} sub={sub}
-                      right={<span style={{ color }}>{purity}</span>}
-                    />
-                  ))}
+              {/* Contact */}
+              <Section title="Contact Details" icon="👤" styles={styles}>
+                <div className="space-y-4">
+                  <div>
+                    <FieldLabel required styles={styles}>Full Name</FieldLabel>
+                    <StyledInput icon="✦" styles={styles}
+                      value={name} onChange={e => setName(e.target.value)}
+                      placeholder="Your full name" required />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <FieldLabel required styles={styles}>Phone Number</FieldLabel>
+                      <StyledInput icon="📞" type="tel" styles={styles}
+                        value={phone} maxLength={11}
+                        onChange={e => handlePhoneChange(e.target.value, setPhone, setPhoneError)}
+                        onBlur={() => phone && !validatePhone(phone).isValid && setPhoneError('Must be 11 digits starting with 03')}
+                        placeholder="03001234567" error={phoneError} required />
+                    </div>
+                    <div>
+                      <FieldLabel styles={styles}>WhatsApp (Optional)</FieldLabel>
+                      <StyledInput icon="💬" type="tel" styles={styles}
+                        value={whatsapp} maxLength={11}
+                        onChange={e => handlePhoneChange(e.target.value, setWhatsapp, setWhatsappError)}
+                        onBlur={() => whatsapp && !validatePhone(whatsapp).isValid && setWhatsappError('Must be 11 digits starting with 03')}
+                        placeholder="03001234567" error={whatsappError} />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <FieldLabel styles={styles}>Email</FieldLabel>
+                      <StyledInput icon="✉️" type="email" styles={styles}
+                        value={email} onChange={e => setEmail(e.target.value)}
+                        placeholder="email@example.com" readOnly={!!user?.email} />
+                    </div>
+                    <div>
+                      <FieldLabel styles={styles}>City</FieldLabel>
+                      <StyledInput icon="📍" styles={styles}
+                        value={city} onChange={e => setCity(e.target.value)}
+                        placeholder="Your city" />
+                    </div>
+                  </div>
+                  <div>
+                    <FieldLabel styles={styles}>Address (Optional)</FieldLabel>
+                    <StyledInput icon="🏠" styles={styles}
+                      value={address} onChange={e => setAddress(e.target.value)}
+                      placeholder="Street address" />
+                  </div>
                 </div>
-              </div>
-            )}
+              </Section>
 
-            {/* Currency Selection */}
-            {isCurrency && (
-              <div style={{ marginBottom: 20 }}>
-                <Label>Select Currency</Label>
-                {CURRENCIES.filter(c => shop?.currencies?.[c.value]).length === 0 ? (
-                  <p style={{ color: T.textDim, fontSize: 13, textAlign: 'center', padding: '16px 0' }}>
-                    No currency rates available for this shop.
-                  </p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                    {CURRENCIES.filter(c => shop?.currencies?.[c.value]).map(({ value, label, flag, symbol }) => {
-                      const rate = orderType === 'buy'
-                        ? shop.currencies[value].sellRate
-                        : shop.currencies[value].buyRate;
-                      return (
-                        <Chip key={value} accent={accent}
-                          selected={currencyType === value}
-                          onClick={() => { setCurrencyType(value); setQuantity(''); setCalculatedPrice(null); }}
-                          left={flag} label={label} sub={value}
-                          right={rate ? `${symbol}1 = PKR ${Math.round(rate)}` : undefined}
-                        />
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+              {/* Order Details */}
+              <Section title="Order Details" icon="🛒" styles={styles}>
+                <div className="space-y-5">
 
-            {/* Quantity Input */}
-            {(!isCurrency || (isCurrency && shop?.currencies?.[currencyType])) && (
-              <div style={{ marginBottom: 24 }}>
-                <Label>{isCurrency ? `Amount in ${currencyType}` : 'Quantity'}</Label>
-                <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
-                  {/* Input with leading currency symbol or scale icon */}
-                  <div style={{ flex: 1, position: 'relative' }}>
-                    {isCurrency && selectedCurrency ? (
-                      <span style={{
-                        position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)',
-                        fontSize: 18, lineHeight: 1, pointerEvents: 'none',
-                      }}>{selectedCurrency.flag}</span>
-                    ) : (
-                      <span style={{
-                        position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)',
-                        color: T.textDim, display: 'flex', pointerEvents: 'none',
-                      }}>
-                        <Icon d={icons.scale} size={16} />
-                      </span>
-                    )}
-                    <input
-                      type="text" inputMode="decimal"
-                      value={quantity} onChange={handleQuantityChange}
-                      placeholder={isCurrency ? '0.00' : '0.000'}
-                      style={{
-                        width: '100%', paddingLeft: isCurrency ? 44 : 42, paddingRight: 16,
-                        paddingTop: 16, paddingBottom: 16,
-                        background: T.bgInput, borderRadius: 12, outline: 'none',
-                        border: `1.5px solid ${quantityError ? T.danger + '60' : T.border}`,
-                        color: T.text, fontSize: 22, fontWeight: 700,
-                        fontFamily: "'Outfit', monospace",
-                        letterSpacing: '0.04em',
-                        transition: 'border-color 0.2s, box-shadow 0.2s',
-                        boxShadow: quantityError ? `0 0 0 3px ${T.danger}20` : 'none',
-                      }}
-                      onFocus={e => {
-                        if (!quantityError) {
-                          e.target.style.borderColor = accent + '60';
-                          e.target.style.boxShadow = `0 0 0 3px ${accentGlow}`;
-                        }
-                      }}
-                      onBlur={e => {
-                        e.target.style.borderColor = quantityError ? T.danger + '60' : T.border;
-                        e.target.style.boxShadow = quantityError ? `0 0 0 3px ${T.danger}20` : 'none';
-                      }}
-                    />
-                  </div>
-
-                  {/* Unit toggle or currency badge */}
-                  {!isCurrency ? (
-                    <div style={{
-                      display: 'flex', borderRadius: 12, overflow: 'hidden',
-                      border: `1px solid ${T.border}`, flexShrink: 0,
-                    }}>
-                      {UNITS.map(u => (
-                        <button key={u.value} type="button" onClick={() => setUnit(u.value)}
-                          style={{
-                            padding: '0 18px', cursor: 'pointer', border: 'none', outline: 'none',
-                            background: unit === u.value ? `${accent}14` : T.bgInput,
-                            color: unit === u.value ? accent : T.textDim,
-                            transition: 'all 0.18s', display: 'flex', flexDirection: 'column',
-                            alignItems: 'center', justifyContent: 'center', gap: 2,
-                          }}>
-                          <span style={{ fontSize: 13, fontWeight: 700 }}>{u.label}</span>
-                          <span style={{ fontSize: 10 }}>{u.sub}</span>
-                        </button>
+                  {/* Item type */}
+                  <div>
+                    <FieldLabel styles={styles}>Item Type</FieldLabel>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {[
+                        { value: 'gold',     emoji: '🪙', label: 'Gold'     },
+                        { value: 'silver',   emoji: '🥈', label: 'Silver'   },
+                        { value: 'currency', emoji: '💱', label: 'Currency' },
+                      ].map(({ value, emoji, label }) => (
+                        <Chip key={value} styles={styles} selected={metalType === value}
+                          onClick={() => { setMetalType(value); setQuantityGrams(0); setSimpleQty(''); }}>
+                          <span className="text-2xl block mb-1">{emoji}</span>
+                          <span className="text-sm font-semibold block">{label}</span>
+                        </Chip>
                       ))}
                     </div>
-                  ) : (
-                    <div style={{
-                      padding: '0 18px', borderRadius: 12, display: 'flex',
-                      alignItems: 'center', justifyContent: 'center',
-                      background: `${accent}14`, border: `1px solid ${accent}30`,
-                      color: accent, fontWeight: 700, fontSize: 14, flexShrink: 0,
-                    }}>
-                      {currencyType}
-                    </div>
-                  )}
-                </div>
-                {quantityError && (
-                  <p style={{ color: T.danger, fontSize: 12, marginTop: 8, marginLeft: 2 }}>
-                    ⚠ {quantityError}
-                  </p>
-                )}
-              </div>
-            )}
+                  </div>
 
-            {/* Price Breakdown */}
-            {calculatedPrice && !quantityError && (
-              <div style={{
-                borderRadius: 16, overflow: 'hidden',
-                border: `1px solid ${accent}28`,
-                marginBottom: 24,
-              }}>
-                {/* Header strip */}
-                <div style={{
-                  padding: '12px 20px', display: 'flex', alignItems: 'center', gap: 8,
-                  background: `${accent}0C`, borderBottom: `1px solid ${accent}18`,
-                }}>
-                  <span style={{ color: accent, display: 'flex' }}>
-                    <Icon d={icons.dollar} size={16} />
-                  </span>
-                  <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: accent }}>
-                    Price Estimate
-                  </span>
-                </div>
-
-                <div style={{ padding: '20px 20px 0' }}>
-                  {isCurrency ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 13, color: T.textMid }}>Exchange Rate</span>
-                        <span style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: T.text }}>
-                          {selectedCurrency?.symbol}1 = PKR {calculatedPrice.rate.toFixed(2)}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 13, color: T.textMid }}>Amount</span>
-                        <span style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: T.text }}>
-                          {selectedCurrency?.symbol}{calculatedPrice.amount.toLocaleString('en', { minimumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 13, color: T.textMid }}>Rate per Tola</span>
-                        <span style={{ fontSize: 13, fontFamily: 'monospace', fontWeight: 600, color: T.text }}>
-                          PKR {calculatedPrice.pricePerTola.toLocaleString('en')}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 13, color: T.textMid }}>Quantity</span>
-                        <div style={{ textAlign: 'right' }}>
-                          <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{quantity} {unit}</span>
-                          <span style={{ fontSize: 11, color: T.textDim, display: 'block' }}>= {calculatedPrice.qtyInTola.toFixed(4)} tola</span>
-                        </div>
-                      </div>
-                      {/* Per-gram mini-stats */}
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, paddingTop: 4 }}>
+                  {/* Gold purity */}
+                  {metalType === 'gold' && (
+                    <div>
+                      <FieldLabel styles={styles}>Purity</FieldLabel>
+                      <div className="grid grid-cols-2 gap-2.5">
                         {[
-                          { label: 'In Grams', value: `${calculatedPrice.qtyInGram.toFixed(2)}g` },
-                          { label: 'Rate/Gram', value: `PKR ${Math.round(calculatedPrice.pricePerTola / 11.6638)}` },
-                        ].map(({ label, value }) => (
-                          <div key={label} style={{
-                            background: T.bgInput, borderRadius: 10, padding: '8px 12px',
-                            border: `1px solid ${T.border}`,
-                          }}>
-                            <p style={{ fontSize: 10, color: T.textDim, margin: 0, marginBottom: 3, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</p>
-                            <p style={{ fontSize: 12, fontFamily: 'monospace', fontWeight: 600, color: T.textMid, margin: 0 }}>{value}</p>
-                          </div>
+                          { value: '24k',    label: '24 Karat',    sub: '99.9% Pure' },
+                          { value: '23.85k', label: '23.85 Karat', sub: '99.4% Pure' },
+                        ].map(({ value, label, sub }) => (
+                          <Chip key={value} styles={styles} selected={carat === value} onClick={() => setCarat(value)}>
+                            <span style={{ color: styles.textMuted }} className="text-xs font-mono font-bold">Au</span>
+                            <span className="text-base font-bold block mt-0.5">{label}</span>
+                            <span style={{ color: styles.textMuted }} className="text-xs font-medium">{sub}</span>
+                          </Chip>
                         ))}
                       </div>
                     </div>
                   )}
-                </div>
 
-                {/* Total */}
-                <div style={{
-                  margin: '0 16px 16px',
-                  background: `linear-gradient(135deg, ${accent}12, ${accent}06)`,
-                  border: `1px solid ${accent}22`,
-                  borderRadius: 14, padding: '20px 24px', textAlign: 'center',
-                }}>
-                  <p style={{
-                    fontSize: 10, fontWeight: 700, letterSpacing: '0.14em',
-                    textTransform: 'uppercase', color: `${accent}80`, marginBottom: 6,
-                  }}>Estimated Total</p>
-                  <p style={{
-                    fontFamily: "'Cormorant Garamond', serif", fontWeight: 700,
-                    fontSize: 'clamp(28px, 5vw, 40px)',
-                    color: accent, margin: 0, lineHeight: 1,
-                    letterSpacing: '-0.02em',
-                  }}>
-                    PKR {calculatedPrice.total.toLocaleString('en-PK', { minimumFractionDigits: 2 })}
-                  </p>
-                  <p style={{ fontSize: 11, color: T.textDim, marginTop: 8 }}>
-                    * Final price confirmed at time of payment
-                  </p>
-                </div>
-              </div>
-            )}
+                  {/* Currency picker */}
+                  {isCurrency && (
+                    <div>
+                      <FieldLabel styles={styles}>Select Currency</FieldLabel>
+                      {CURRENCIES.filter(c => shop?.currencies?.[c.value]).length === 0 ? (
+                        <p style={{ color: styles.textMuted }} className="text-base text-center py-5">
+                          No currency rates available.
+                        </p>
+                      ) : (
+                        <div className="space-y-2">
+                          {CURRENCIES.filter(c => shop?.currencies?.[c.value]).map(({ value, label, flag, symbol }) => {
+                            const rate = isBuy ? shop.currencies[value].sellRate : shop.currencies[value].buyRate;
+                            return (
+                              <Chip key={value} styles={styles} selected={currencyType === value}
+                                onClick={() => { setCurrencyType(value); setSimpleQty(''); }}
+                                className="w-full">
+                                <div className="flex items-center justify-between w-full">
+                                  <div className="flex items-center gap-3">
+                                    <span className="text-2xl">{flag}</span>
+                                    <div>
+                                      <p className="text-sm font-bold">{label}</p>
+                                      <p style={{ color: styles.textMuted }} className="text-xs font-medium">{value}</p>
+                                    </div>
+                                  </div>
+                                  {rate && (
+                                    <span style={{ color: styles.accent }}
+                                      className="text-sm font-mono font-bold">
+                                      {symbol}1 = {formatPKR(rate)}
+                                    </span>
+                                  )}
+                                </div>
+                              </Chip>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-            {/* Payment Method */}
-            <div style={{ marginBottom: 24 }}>
-              <Label>Payment Method</Label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                {PAYMENT_METHODS.map(({ value, label, emoji, desc }) => (
-                  <Chip key={value} accent={accent}
-                    selected={paymentMethod === value}
-                    onClick={() => setPaymentMethod(value)}
-                    left={emoji} label={label} sub={desc} />
-                ))}
+                  {/* Quantity */}
+                  {!isCurrency && (
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <FieldLabel styles={styles}>Quantity</FieldLabel>
+                        <div style={{ background: `${styles.accent}10`, borderColor: styles.cardBorder }}
+                          className="flex gap-1 rounded-lg p-1 border">
+                          {[
+                            { value: 'traditional', label: 'T · M · R' },
+                            { value: 'simple',       label: 'Simple'    },
+                          ].map(({ value, label }) => (
+                            <button key={value} type="button"
+                              onClick={() => { setInputMode(value); setQuantityGrams(0); setSimpleQty(''); }}
+                              style={inputMode === value
+                                ? { background: `${styles.accent}25`, color: styles.accent }
+                                : { color: styles.textMuted }}
+                              className="text-xs font-bold px-3 py-2 rounded-md transition-all">
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {inputMode === 'traditional' ? (
+                        <TraditionalInput value={quantityGrams} onChange={setQuantityGrams} styles={styles} />
+                      ) : (
+                        <>
+                          <div className="flex gap-2.5">
+                            <input
+                              type="text" inputMode="decimal"
+                              value={simpleQty}
+                              onChange={e => { const v = e.target.value; if (v===''||/^\d*\.?\d{0,4}$/.test(v)) setSimpleQty(v); }}
+                              placeholder="0.000"
+                              style={{ background: styles.inputBg, borderColor: styles.inputBorder, color: styles.accent }}
+                              className="flex-1 border rounded-xl text-4xl font-bold tracking-tight pl-5 pr-4 py-4 outline-none transition-all min-w-0"
+                            />
+                            <div style={{ borderColor: styles.cardBorder }}
+                              className="flex flex-col border rounded-xl overflow-hidden shrink-0">
+                              {UNITS.map(u => (
+                                <button key={u.value} type="button"
+                                  onClick={() => setUnit(u.value)}
+                                  style={unit === u.value
+                                    ? { background: `${styles.accent}18`, color: styles.accent }
+                                    : { background: styles.cardBg, color: styles.textMuted }}
+                                  className="flex-1 px-4 text-sm font-bold border-b last:border-0 transition-all"
+                                  style={{
+                                    ...(unit === u.value
+                                      ? { background: `${styles.accent}18`, color: styles.accent }
+                                      : { background: styles.cardBg, color: styles.textMuted }),
+                                    borderBottomColor: styles.cardBorder,
+                                  }}>
+                                  {u.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {simpleQty && parseFloat(simpleQty) > 0 && (
+                            <div className="mt-3 grid grid-cols-4 gap-2">
+                              {(() => {
+                                const g = toGrams(parseFloat(simpleQty)||0, unit);
+                                const d = decomposeGrams(g);
+                                return [
+                                  { label: 'Tola',  value: d.tola  },
+                                  { label: 'Masha', value: d.masha },
+                                  { label: 'Ratti', value: d.ratti },
+                                  { label: 'Gram',  value: parseFloat(g.toFixed(3)) },
+                                ].map(({ label, value }) => (
+                                  <div key={label}
+                                    style={{ background: `${styles.accent}10`, borderColor: `${styles.accent}25` }}
+                                    className="rounded-lg p-2.5 text-center border">
+                                    <p style={{ color: styles.textMuted }}
+                                      className="text-xs uppercase tracking-wide mb-1 font-semibold">{label}</p>
+                                    <p style={{ color: styles.accent }} className="text-lg font-bold">{value}</p>
+                                  </div>
+                                ));
+                              })()}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Currency amount */}
+                  {isCurrency && shop?.currencies?.[currencyType] && (
+                    <div>
+                      <FieldLabel styles={styles}>Amount in {currencyType}</FieldLabel>
+                      <div className="relative">
+                        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl pointer-events-none">
+                          {selectedCurrency?.flag}
+                        </span>
+                        <input
+                          type="text" inputMode="decimal"
+                          value={simpleQty}
+                          onChange={e => { const v = e.target.value; if (v===''||/^\d*\.?\d{0,2}$/.test(v)) setSimpleQty(v); }}
+                          placeholder="0.00"
+                          style={{ background: styles.inputBg, borderColor: styles.inputBorder, color: styles.accent }}
+                          className="w-full border rounded-xl text-4xl font-bold pl-12 pr-5 py-4 outline-none transition-all"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Payment method */}
+                  <div>
+                    <FieldLabel styles={styles}>Payment Method</FieldLabel>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {PAYMENT_METHODS.map(({ value, label, icon }) => (
+                        <Chip key={value} styles={styles} selected={paymentMethod === value}
+                          onClick={() => setPaymentMethod(value)}>
+                          <span className="text-2xl block mb-1">{icon}</span>
+                          <span className="text-sm font-semibold block">{label}</span>
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Notes */}
+                  <div>
+                    <FieldLabel styles={styles}>Special Instructions</FieldLabel>
+                    <textarea
+                      value={notes} onChange={e => setNotes(e.target.value)}
+                      placeholder="Any special requests or additional information…"
+                      rows={3}
+                      style={{
+                        background: styles.inputBg,
+                        borderColor: styles.inputBorder,
+                        color: theme.textPrimary,
+                      }}
+                      className="w-full border rounded-xl text-base font-medium placeholder-stone-400 px-4 py-3 outline-none resize-none transition-all"
+                    />
+                  </div>
+                </div>
+              </Section>
+
+              {/* Mobile submit */}
+              <div className="lg:hidden space-y-3">
+                <button type="submit"
+                  disabled={!calculation || submitting}
+                  style={calculation && !submitting
+                    ? { background: styles.submitBg, color: styles.submitText }
+                    : { background: styles.chipBase, color: styles.textMuted, opacity: 0.6 }}
+                  className="w-full py-4 rounded-2xl font-bold text-base tracking-wide flex items-center justify-center gap-2.5 transition-all duration-200 disabled:cursor-not-allowed">
+                  {submitting ? (
+                    <>
+                      <div style={{ borderColor: `${styles.submitText}40`, borderTopColor: styles.submitText }}
+                        className="w-5 h-5 border-2 rounded-full animate-spin" />
+                      Processing…
+                    </>
+                  ) : (
+                    <>📤 Submit {isBuy ? 'Purchase' : 'Sale'} Request</>
+                  )}
+                </button>
+                <p style={{ color: styles.textMuted }}
+                  className="text-center text-sm font-medium flex items-center justify-center gap-2 opacity-70">
+                  🔒 Prices confirmed at time of payment
+                </p>
               </div>
             </div>
 
-            {/* Notes */}
-            <div>
-              <Label>Special Instructions (optional)</Label>
-              <textarea
-                value={notes} onChange={e => setNotes(e.target.value)}
-                placeholder="Any special requests or notes for the shop…"
-                rows={3}
-                style={{
-                  width: '100%', padding: '14px 16px',
-                  background: T.bgInput, border: `1px solid ${T.border}`,
-                  borderRadius: 12, color: T.text, fontSize: 14,
-                  resize: 'vertical', outline: 'none', fontFamily: "'Outfit', sans-serif",
-                  lineHeight: 1.6, transition: 'border-color 0.2s, box-shadow 0.2s',
-                }}
-                onFocus={e => {
-                  e.target.style.borderColor = T.borderHover;
-                  e.target.style.boxShadow = `0 0 0 3px ${accentGlow}`;
-                }}
-                onBlur={e => {
-                  e.target.style.borderColor = T.border;
-                  e.target.style.boxShadow = 'none';
-                }}
+            {/* ── Right sticky sidebar (desktop) ── */}
+            <div className="hidden lg:block w-80 shrink-0 sticky top-24 space-y-4">
+              <PriceSummary
+                calculation={calculation} styles={styles}
+                isCurrency={isCurrency} selectedCurrency={selectedCurrency}
+                simpleQuantity={simpleQty} orderType={orderType}
               />
-            </div>
-          </Card>
 
-          {/* ── Submit Button ── */}
-          <div style={{ opacity: 0, animation: 'fadeUp 0.5s 0.35s ease forwards' }}>
-            <button
-              type="submit"
-              disabled={!calculatedPrice || submitting || !!quantityError}
-              style={{
-                width: '100%', padding: '18px 24px',
-                borderRadius: 16, border: 'none', cursor: calculatedPrice && !quantityError ? 'pointer' : 'not-allowed',
-                background: calculatedPrice && !quantityError
-                  ? isBuy
-                    ? `linear-gradient(135deg, ${T.teal}, ${T.tealDim})`
-                    : `linear-gradient(135deg, ${T.gold}, ${T.goldDim})`
-                  : 'rgba(255,255,255,0.04)',
-                color: calculatedPrice && !quantityError ? '#0A1210' : T.textDim,
-                fontSize: 16, fontWeight: 700, fontFamily: "'Outfit', sans-serif",
-                letterSpacing: '0.03em',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
-                opacity: submitting ? 0.7 : 1,
-                transition: 'all 0.2s',
-                boxShadow: calculatedPrice && !quantityError
-                  ? `0 8px 32px ${accentGlow}`
-                  : 'none',
-                transform: 'translateY(0)',
-              }}
-              onMouseEnter={e => {
-                if (calculatedPrice && !quantityError && !submitting)
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-              }}
-              onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; }}
-            >
-              {submitting ? (
-                <>
-                  <div style={{
-                    width: 18, height: 18, borderRadius: '50%',
-                    border: '2px solid #0A121040', borderTopColor: '#0A1210',
-                    animation: 'spin 0.8s linear infinite',
-                  }} />
-                  Sending Request…
-                </>
-              ) : (
-                <>
-                  <Icon d={icons.send} size={18} />
-                  Submit {isBuy ? 'Buy' : 'Sell'} Request to {shop?.shopName}
-                </>
+              <button type="submit"
+                disabled={!calculation || submitting}
+                style={calculation && !submitting
+                  ? { background: styles.submitBg, color: styles.submitText }
+                  : { background: styles.chipBase, color: styles.textMuted, opacity: 0.6 }}
+                className="w-full py-4 rounded-2xl font-bold text-base tracking-wide flex items-center justify-center gap-2.5 transition-all duration-200 disabled:cursor-not-allowed hover:opacity-90 active:scale-[0.99]">
+                {submitting ? (
+                  <>
+                    <div style={{ borderColor: `${styles.submitText}40`, borderTopColor: styles.submitText }}
+                      className="w-5 h-5 border-2 rounded-full animate-spin" />
+                    Processing…
+                  </>
+                ) : (
+                  <>📤 Submit {isBuy ? 'Purchase' : 'Sale'} Request</>
+                )}
+              </button>
+
+              <p style={{ color: styles.textMuted }}
+                className="text-center text-sm font-medium flex items-center justify-center gap-2 opacity-70">
+                🔒 Prices confirmed at time of payment
+              </p>
+
+              {/* Live rates */}
+              {shop?.prices && !isCurrency && (
+                <div style={{ background: styles.cardBg, borderColor: styles.cardBorder }}
+                  className="border rounded-xl p-5">
+                  <p style={{ color: styles.textPrimary }}
+                    className="text-sm font-bold tracking-widest uppercase mb-4">Current Rates</p>
+                  <div className="space-y-3">
+                    {shop.prices.sell_24k && (
+                      <div className="flex justify-between items-center">
+                        <span style={{ color: styles.textMuted }} className="text-sm font-medium">Gold 24k</span>
+                        <span style={{ color: theme.textPrimary }}
+                          className="text-sm font-mono font-bold">{formatPKR(shop.prices.sell_24k)}/T</span>
+                      </div>
+                    )}
+                    {shop.prices.sell_2385k && (
+                      <div className="flex justify-between items-center">
+                        <span style={{ color: styles.textMuted }} className="text-sm font-medium">Gold 23.85k</span>
+                        <span style={{ color: theme.textPrimary }}
+                          className="text-sm font-mono font-bold">{formatPKR(shop.prices.sell_2385k)}/T</span>
+                      </div>
+                    )}
+                    {shop.prices.sell_silver && (
+                      <div className="flex justify-between items-center">
+                        <span style={{ color: styles.textMuted }} className="text-sm font-medium">Silver 999</span>
+                        <span style={{ color: theme.textPrimary }}
+                          className="text-sm font-mono font-bold">{formatPKR(shop.prices.sell_silver)}/T</span>
+                      </div>
+                    )}
+                    <div style={{ borderTopColor: styles.cardBorder }} className="border-t pt-3 mt-1">
+                      <div className="flex justify-between items-center">
+                        <span style={{ color: styles.textMuted }} className="text-xs font-medium">Last updated</span>
+                        <span style={{ color: styles.textMuted }} className="text-xs font-medium">
+                          {new Date().toLocaleTimeString('en-PK')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
-            </button>
-
-            {/* Trust line */}
-            <div style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              gap: 6, marginTop: 16,
-            }}>
-              <Icon d={icons.shield} size={14} style={{ color: T.textDim }} />
-              <span style={{ fontSize: 12, color: T.textDim }}>
-                Prices are locked at the time of payment · Secure &amp; confidential
-              </span>
             </div>
-          </div>
 
+          </div>
         </form>
       </div>
 

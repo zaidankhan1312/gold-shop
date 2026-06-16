@@ -18,16 +18,18 @@ const notificationSchema = new mongoose.Schema(
     title: { type: String, required: true },
     message: { type: String, required: true },
     type: {
-      type: String,
-      enum: [
-        "order",
-        "price_update",
-        "customer_flagged",
-        "system",
-        "whatsapp",
-      ],
-      default: "system",
-    },
+    type: String,
+    enum: [
+      'order', 
+      'customer_registration', 
+      'customer_flagged', 
+      'customer_unflagged',  // ← ADD THIS LINE
+      'customer_trusted', 
+      'customer_untrusted', 
+      'price_update'
+    ],
+    default: 'order'
+  },
     isRead: { type: Boolean, default: false },
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
   },

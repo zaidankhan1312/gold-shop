@@ -57,6 +57,7 @@ export const adminOnly = (req, res, next) => {
 };
 
 export const adminOrSuperAdmin = (req, res, next) => {
+  console.log('User role:', req.user?.role);
   if (req.user?.role === 'admin' || req.user?.role === 'super_admin') return next();
   res.status(403).json({ message: 'Access denied. Admin or Super Admin only.' });
 };

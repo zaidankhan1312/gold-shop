@@ -41,9 +41,17 @@ export const toggleAdminStatus = (id) =>
 export const getAnalytics = () =>
   api.get('/super-admin/analytics');
 
+
+export const getMyShopAnalytics = () =>
+  api.get('/super-admin/analytics/my-shop');
+
 // ─── Orders ───────────────────────────────────────
 export const getAllOrders = (params) =>
   api.get('/super-admin/orders', { params });
+
+export const getCustomerDetails = (id) => api.get(`/super-admin/customers/${id}/details`);
+
+export const getCustomerOrders = (id, params) => api.get(`/super-admin/customers/${id}/orders`, { params });
 
 export const updateOrderStatus = (id, data) =>
   api.patch(`/super-admin/orders/${id}/status`, data);
@@ -77,6 +85,13 @@ export const getPictures = () =>
 export const deletePicture = (id) =>
   api.delete(`/super-admin/pictures/${id}`);
 
+export const updatePicture = (id, formData) =>
+  api.put(`/super-admin/pictures/${id}`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  });
+
 // ─── Notifications ────────────────────────────────
 export const getNotifications = () =>
   api.get('/super-admin/notifications');
@@ -87,9 +102,14 @@ export const markNotificationRead = (id) =>
 export const markAllNotificationsRead = () =>
   api.put('/super-admin/notifications/read-all');
 
+export const deleteNotification = (id) =>
+  api.delete(`/super-admin/notifications/${id}`);
+
 // ─── Profile ──────────────────────────────────────
-export const updateSAProfile = (data) =>
-  api.put('/super-admin/profile', data);
+export const updateSAProfile = (formData) =>
+  api.put('/super-admin/profile', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
 
 // ─── My Orders (SA's own shop orders) ────────────
 export const getMyOrders = (params) =>
@@ -103,8 +123,15 @@ export const deleteOrder = (id) =>
 export const trustCustomerForSA = (id) =>
   api.put(`/super-admin/customers/${id}/trust`);
 
+export const untrustCustomerForSA = (id) => api.put(`/super-admin/customers/${id}/untrust`);
+
 export const flagCustomerForSA = (id, data) =>
   api.put(`/super-admin/customers/${id}/flag`, data);
+
+export const getMyShopRegistrations = (params) => api.get('/super-admin/registrations', { params });
+export const approveMyShopRegistration = (id) => api.put(`/super-admin/registrations/${id}/approve`);
+export const rejectMyShopRegistration = (id, data) => api.put(`/super-admin/registrations/${id}/reject`, data);
+export const unflagCustomerForSA = (id) => api.put(`/super-admin/customers/${id}/unflag`);
 
 // ─── Live Price Stream (SSE) ──────────────────────────────
 

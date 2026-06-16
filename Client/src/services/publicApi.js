@@ -7,9 +7,10 @@ const publicApi = axios.create({
 });
 
 export const publicAPI = {
-  getHomePage:   ()   => publicApi.get('/'),
-  getLivePrices: ()   => publicApi.get('/prices'),
-  getShopDetail: (id) => publicApi.get(`/shop/${id}`),   // ← added
+  getHomePage:        () => publicApi.get('/'),
+  getLivePrices:      () => publicApi.get('/prices'),
+  getShopDetail:      (id) => publicApi.get(`/shop/${id}`),
+  getPublicLivePrices: () => publicApi.get('/live-prices'),  // ← Add this
 };
 
 export default publicApi;

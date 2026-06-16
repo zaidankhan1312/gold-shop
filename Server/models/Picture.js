@@ -12,6 +12,7 @@ const pictureSchema = new mongoose.Schema({
   description: { type: String, default: null },
   type: { type: String, enum: ['gold', 'silver', 'other'], default: 'gold' },
   weight: { type: Number, default: null },
+  weightUnit: { type: String, enum: ['gram', 'tola'], default: 'gram' }, 
   price: { type: Number, default: null },
 
   // Visibility controls

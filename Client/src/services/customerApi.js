@@ -1,5 +1,7 @@
-// services/customerApi.js
 import api from './api';
+
+// No need for API_URL or axios import since you're using the configured api instance
+// The base URL is already configured in your api.js file
 
 // ─── Registration (public) ──────────────────────────────────
 export const registerCustomer = (data) =>
@@ -20,5 +22,18 @@ export const getProfile    = ()   => api.get('/customer/profile');
 export const updateProfile = (data) => api.put('/customer/profile', data);
 
 // ─── Notifications ─────────────────────────────────────────
-export const getNotifications      = ()   => api.get('/customer/notifications');
-export const markNotificationRead  = (id) => api.put(`/customer/notifications/${id}/read`);
+export const getNotifications = () => api.get('/customer/notifications');
+export const getUnreadCount = () => api.get('/customer/notifications/unread-count');
+export const markNotificationRead = (id) => api.put(`/customer/notifications/${id}/read`);
+export const markAllNotificationsRead = () => api.put('/customer/notifications/read-all');
+export const deleteNotification = (id) => api.delete(`/customer/notifications/${id}`);
+export const deleteAllNotifications = () => api.delete('/customer/notifications');
+export const deleteSelectedNotifications = (notificationIds) => 
+  api.post('/customer/notifications/delete-selected', { notificationIds });
+
+// ─── Shop Registration ─────────────────────────────────────
+export const registerWithShop = (shopId, data) =>
+  api.post(`/customer/register-with-shop/${shopId}`, data);
+
+export const checkShopRegistration = (shopId) =>
+  api.get(`/customer/check-registration/${shopId}`);
